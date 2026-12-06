@@ -96,7 +96,8 @@ v1–v3 were built before the repository was created on 8 Nov, so the first comm
 | 12 Nov | New dashboard measure: confidence shift (final − initial confidence) | Practise a full backend and frontend change | A first version gave 98.9; recomputing from the CSV gave +7.5 and revealed a wrong field, which I fixed | [9e7c10f](https://github.com/Songielts/trust-calibration/commit/9e7c10f) |
 | 14 Nov | Admin login request is validated (`@NotBlank` + `@Valid`) | An empty token should be rejected with a clear message before the token check | Empty or blank token now returns 400 "Please enter the admin token" instead of 401; a correct token still logs in | [3f39612](https://github.com/Songielts/trust-calibration/commit/3f39612) |
 | 14 Nov | Restored environment-variable defaults for the database password and API key in `application.yml` | Placeholder text had replaced them, so `DB_PASSWORD`, `LLM_API_KEY` and the Docker settings were ignored | Backend still starts locally; searched the history and no real key was ever committed | latest |
-| 6 Dec | Local models through Ollama; model comparison (qwen2.5 3B/7B vs deepseek-chat) | Choose an agent model on evidence and keep data on the machine if needed | Same 16 questions, 4 calls each: 66% / 88% / 95% correct; no model's self-reported confidence separated right from wrong | (this commit) |
+| 6 Dec | Local models through Ollama; model comparison (qwen2.5 3B/7B vs deepseek-chat) | Choose an agent model on evidence and keep data on the machine if needed | Same 16 questions, 4 calls each: 66% / 88% / 95% correct; no model's self-reported confidence separated right from wrong | [041ab4a](https://github.com/Songielts/trust-calibration/commit/041ab4a) |
+
 Full history: [commits on `main`](https://github.com/Songielts/trust-calibration/commits/main).
 
 ## AI assistance
