@@ -54,14 +54,16 @@ Study at http://localhost:8081, dashboard at http://localhost:8081/admin (token 
 - set `LLM_API_KEY` (for Docker, in a git-ignored `.env` file next to `docker-compose.yml`).
 
 Then, on the dashboard's **AI agent** tab: send a test call → run an evaluation → freeze it → choose the agent mode.
-Local model (optional, data stays on your machine). Install Ollama, run ollama pull qwen2.5:7b, then put these lines in .env and run docker compose up -d:
 
+**Local model (optional, data stays on your machine).** Install [Ollama](https://ollama.com), run `ollama pull qwen2.5:7b`, then put these lines in `.env` and run `docker compose up -d`:
+```
 LLM_API_KEY=ollama
 LLM_BASE_URL=http://host.docker.internal:11434/v1
 LLM_MODEL=qwen2.5:7b
 LLM_TIMEOUT_SECONDS=120
+```
+Results of comparing local and API models: [`docs/evaluation/model-comparison.md`](docs/evaluation/model-comparison.md).
 
-Results of comparing local and API models: docs/evaluation/model-comparison.md.
 **Preview a condition:** `/?demo=CAPABILITY_REASONING` (also `CONTROL`, `CAPABILITY`, `REASONING`; `/?demo=off` to stop). Demo sessions are excluded from the analysis.
 
 **Inspect the data:** the dashboard's **Export CSV** menu gives one row per decision, per participant or per model call.
