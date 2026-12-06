@@ -33,8 +33,11 @@ public class LlmAdviceGenerator {
 
         long start = System.nanoTime();
         try {
-            String raw = chatClient.complete(PromptSpec.messagesFor(task, domainName), settings.getTemperature(), true);
+            ChatClient.Reply reply = chatClient.complete(PromptSpec.messagesFor(task, domainName), settings.getTemperature(), true);
+            String raw = reply.content();
             advice.setRawOutput(raw);
+            advice.setReturnedModel(reply.model());
+            advice.setSystemFingerprint(reply.systemFingerprint());
             AdviceParser.ParsedAdvice parsed = AdviceParser.parse(raw, task.getOptions().size());
             advice.setValid(true);
             advice.setAnswerIndex(parsed.answerIndex());

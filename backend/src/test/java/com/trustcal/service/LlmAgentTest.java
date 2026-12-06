@@ -30,7 +30,7 @@ class LlmAgentTest {
     private ExperimentService experiment;
 
     /**
-     * Fake model. By default it answers every task correctly; individual tasks can be given a
+     * Fake model. By default, it answers every task correctly; individual tasks can be given a
      * fixed sequence of replies (raw strings, or null to simulate a failed call).
      */
     static class FakeModel implements ChatClient {
@@ -40,7 +40,7 @@ class LlmAgentTest {
         volatile boolean failAll = false;
 
         @Override
-        public String complete(List<Message> messages, double temperature, boolean jsonMode) throws LlmException {
+        public Reply complete(List<Message> messages, double temperature, boolean jsonMode) throws LlmException {
             assertTrue(jsonMode, "the call must request JSON output");
             if (failAll) throw new LlmException("simulated outage");
             String userMessage = messages.get(messages.size() - 1).content();
@@ -52,9 +52,9 @@ class LlmAgentTest {
             if (replies != null) {
                 String reply = replies.get(n % replies.size());
                 if (reply == null) throw new LlmException("simulated failure");
-                return reply;
+                return new Reply(reply, "fake-model-2026-12", "fp_fake");
             }
-            return reply(task.getCorrectIndex());
+            return new Reply(reply(task.getCorrectIndex()), "fake-model-2026-12", "fp_fake");
         }
     }
 
@@ -90,7 +90,18 @@ class LlmAgentTest {
     }
 
     // ------------------------------------------------------------------ output validation
+    @Test
+    void recordsWhatTheProviderSaysItUsed() {
+        LlmAdviceGenerator generator = new LlmAdviceGenerator(model, settings, db.advices);
+        LlmAdvice ok = generator.generate(task("SCI-1"), "Everyday Science", LlmAdvice.Purpose.TEST, null);
+        assertEquals("fake-model", ok.getModel(), "the model we asked for");
+        assertEquals("fake-model-2026-12", ok.getReturnedModel(), "the model the provider says it used");
+        assertEquals("fp_fake", ok.getSystemFingerprint());
 
+        model.failAll = true;
+        LlmAdvice failed = generator.generate(task("SCI-1"), "Everyday Science", LlmAdvice.Purpose.TEST, null);
+        assertNull(failed.getReturnedModel(), "a failed call has no returned model");
+    }
     @Test
     void parserAcceptsReplyThatMeetsEverySuccessCriterion() throws Exception {
         AdviceParser.ParsedAdvice p = AdviceParser.parse(reply(1), 3);

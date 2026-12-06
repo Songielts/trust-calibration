@@ -317,13 +317,14 @@ public class LlmAgentService {
     /** Every logged model call (evaluation, live and test), for the prompt log and analysis. */
     public String callsCsv() {
         StringBuilder sb = new StringBuilder(
-                "call_id,purpose,run_id,task_code,domain,model,prompt_version,valid,validation_error,answer,correct,"
+                "call_id,purpose,run_id,task_code,domain,model,returned_model,system_fingerprint,prompt_version,valid,validation_error,answer,correct,"
                         + "self_reported_confidence,latency_ms,frozen,created_at,reasoning_steps\n");
         for (LlmAdvice a : adviceRepository.findAllWithTask()) {
             String answer = a.getAnswerIndex() == null ? "" : String.valueOf(PromptSpec.LETTERS.charAt(a.getAnswerIndex()));
             sb.append(String.join(",", List.of(
                     String.valueOf(a.getId()), a.getPurpose().name(), a.getRunId() == null ? "" : a.getRunId().toString(),
-                    a.getTask().getCode(), a.getTask().getDomainCode(), csv(a.getModel()), a.getPromptVersion(),
+                            a.getTask().getCode(), a.getTask().getDomainCode(), csv(a.getModel()),
+                            csv(a.getReturnedModel()), csv(a.getSystemFingerprint()), a.getPromptVersion(),
                     a.isValid() ? "1" : "0", csv(a.getValidationError()), answer, a.isCorrect() ? "1" : "0",
                     a.getSelfReportedConfidence() == null ? "" : a.getSelfReportedConfidence().toString(),
                     a.getLatencyMs() == null ? "" : a.getLatencyMs().toString(), a.isFrozen() ? "1" : "0",

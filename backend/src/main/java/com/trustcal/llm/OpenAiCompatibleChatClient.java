@@ -31,7 +31,7 @@ public class OpenAiCompatibleChatClient implements ChatClient {
     }
 
     @Override
-    public String complete(List<Message> messages, double temperature, boolean jsonMode) throws LlmException {
+    public Reply complete(List<Message> messages, double temperature, boolean jsonMode) throws LlmException {
         if (!settings.isConfigured()) {
             throw new LlmException("No API key configured (set LLM_API_KEY or create backend/local-secrets.yml)");
         }
@@ -83,7 +83,9 @@ public class OpenAiCompatibleChatClient implements ChatClient {
             if (content.isMissingNode() || content.isNull() || content.asText().isBlank()) {
                 throw new LlmException("The model returned an empty reply");
             }
-            return content.asText();
+            String returnedModel = root.path("model").isTextual() ? root.path("model").asText() : null;
+            String fingerprint = root.path("system_fingerprint").isTextual() ? root.path("system_fingerprint").asText() : null;
+            return new Reply(content.asText(), returnedModel, fingerprint);
         } catch (IOException e) {
             throw new LlmException("Unreadable response: " + shorten(response.body()), e);
         }

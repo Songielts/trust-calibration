@@ -35,7 +35,13 @@ public class LlmAdvice {
 
     @Column(nullable = false, length = 100)
     private String model;
+    /** The model name the provider says it used (may differ from the one requested). */
+    @Column(name = "returned_model", length = 100)
+    private String returnedModel;
 
+    /** The provider's backend fingerprint; changes when the model or its configuration changes. */
+    @Column(name = "system_fingerprint", length = 100)
+    private String systemFingerprint;
     @Column(name = "prompt_version", nullable = false, length = 20)
     private String promptVersion;
 
@@ -78,6 +84,10 @@ public class LlmAdvice {
     public void setId(Long id) { this.id = id; }
     public DecisionTask getTask() { return task; }
     public void setTask(DecisionTask task) { this.task = task; }
+    public String getReturnedModel() { return returnedModel; }
+    public void setReturnedModel(String returnedModel) { this.returnedModel = returnedModel; }
+    public String getSystemFingerprint() { return systemFingerprint; }
+    public void setSystemFingerprint(String systemFingerprint) { this.systemFingerprint = systemFingerprint; }
     public Long getRunId() { return runId; }
     public void setRunId(Long runId) { this.runId = runId; }
     public Purpose getPurpose() { return purpose; }

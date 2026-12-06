@@ -17,7 +17,7 @@
 3. **Invalid replies were all step-count violations** (1, 6 or 7 reasoning steps), never broken JSON. The parser rejected them, so they fell back as designed.
 4. **Reasoning and answer can disagree in every model size.** Examples: a 3B reply for LOGIC-4 ends "Day 47 = half lake" but answers C; a 7B reply for SCI-3 says both spoons "should be at the same temperature" and then picks the metal spoon. Human review of frozen answers stays necessary.
 5. **Errors look human.** Both Qwen models fell for intuition traps (SCI-3 metal spoon; LOGIC-1 bat and ball; LOGIC-4 lily pads), and most 7B errors were arithmetic slips in Shopping (60 + 12 × 24 = 336). Such models are useful for studying over-reliance, which the near-perfect DeepSeek agent could not provide.
-6. **The same model name drifts.** deepseek-chat answered SHOP-3 correctly in 3 of 3 calls in November (prompt v2) but in only 3 of 10 calls since 2 December, always leaving out the £60 upfront cost. The system logs the requested model name, not the version the API used, so the cause cannot be checked yet.
+6. **The same model name drifts.** deepseek-chat answered SHOP-3 correctly in 3 of 3 calls in November (prompt v2) but in only 3 of 10 calls since 2 December, always leaving out the £60 upfront cost. Since 7 December the system also logs the model name and `system_fingerprint` the API returns. The first logged call shows that a request for `deepseek-chat` was answered by **`deepseek-flash`**, so the name in the request no longer tells us which model replied. This is a likely cause of the drift; runs before 7 December cannot be checked.
 
 ## Limits
 
@@ -25,6 +25,6 @@
 
 ## Next
 
-- Log the model version returned by the API with every call.
+- ~~Log the model version returned by the API with every call.~~ Done (returned_model, system_fingerprint).
 - Add a harder, unseen question set.
 - Let the researcher choose the model per evaluation run in the dashboard instead of editing `.env`.
