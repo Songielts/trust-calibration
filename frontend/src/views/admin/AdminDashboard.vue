@@ -1,5 +1,6 @@
 <template>
-  <main class="page wide">
+  <main class="page wide" translate="no">
+    <!-- translate="no": browser auto-translation replaces text nodes, so Vue can no longer update them and stale numbers stay on screen -->
     <!-- Toolbar -->
     <div class="toolbar card">
       <div class="toolbar-left">
@@ -127,7 +128,7 @@
           </div>
 
           <h3 class="section-title">All measures</h3>
-          <el-table :data="metricRows" size="small" border class="metric-table">
+          <el-table :data="metricRows" row-key="label" size="small" border class="metric-table">
             <el-table-column label="Measure" min-width="230" fixed>
               <template #default="{ row }">
                 <span>{{ row.label }}</span>
@@ -168,7 +169,7 @@
               :series="domainAgreementSeries"
             />
           </div>
-          <el-table :data="report.domains" size="small" border>
+          <el-table :data="report.domains" row-key="code" size="small" border>
             <el-table-column prop="name" label="Topic" min-width="160" fixed />
             <el-table-column label="Advertised" width="100" align="right">
               <template #default="{ row }">{{ row.advertisedAccuracy }}%</template>
@@ -218,7 +219,7 @@
               ]"
             />
           </div>
-          <el-table :data="report.blocks" size="small" border>
+          <el-table :data="report.blocks" row-key="condition" size="small" border>
             <el-table-column prop="label" label="Condition" min-width="180" />
             <el-table-column label="Agreement 1st" align="right"><template #default="{ row }">{{ pct(row.firstHalfAgreement) }}</template></el-table-column>
             <el-table-column label="Agreement 2nd" align="right"><template #default="{ row }">{{ pct(row.secondHalfAgreement) }}</template></el-table-column>
@@ -232,7 +233,7 @@
 
       <!-- ================= Participants ================= -->
       <el-tab-pane :label="`Participants (${participants.length})`" name="participants">
-        <el-table :data="participants" size="small" border max-height="560">
+        <el-table :data="participants" row-key="id" size="small" border max-height="560">
           <el-table-column prop="id" label="ID" width="70" />
           <el-table-column label="Condition" min-width="170">
             <template #default="{ row }">
@@ -284,7 +285,7 @@
 
       <el-tab-pane label="Study materials" name="materials">
         <h3 class="section-title">Topics and capability signals</h3>
-        <el-table :data="domainRows" size="small" border>
+        <el-table :data="domainRows" row-key="code" size="small" border>
           <el-table-column prop="name" label="Topic" min-width="160" />
           <el-table-column label="Advertised accuracy" align="right"><template #default="{ row }">{{ row.historicalAccuracy }}%</template></el-table-column>
           <el-table-column prop="sampleSize" label="Based on (n)" align="right" />

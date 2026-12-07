@@ -101,7 +101,7 @@
         Each run sends every task to the model {{ repetitions }} time(s) ({{ (status?.taskCount || 16) * repetitions }} calls) with the same prompt,
         and scores every reply against the answer key. Its per-topic accuracy becomes the capability signal shown to participants in the LLM modes.
       </p>
-      <el-table :data="runs" size="small" border empty-text="No runs yet">
+      <el-table :data="runs" row-key="id" size="small" border empty-text="No runs yet">
         <el-table-column prop="id" label="#" width="50" />
         <el-table-column label="Started" min-width="130"><template #default="{ row }">{{ date(row.startedAt) }}</template></el-table-column>
         <el-table-column label="Model / prompt" min-width="150">
@@ -140,7 +140,7 @@
         <h3>Run #{{ detail.run.id }} — answers per task</h3>
         <el-button size="small" text @click="detail = null">Close</el-button>
       </div>
-      <el-table :data="detail.tasks" size="small" border>
+      <el-table :data="detail.tasks" row-key="taskCode" size="small" border>
         <el-table-column type="expand">
           <template #default="{ row }">
             <div class="calls">
@@ -183,7 +183,7 @@
         Tasks without any valid answer fall back to the scripted answer.
       </p>
       <el-empty v-if="!status?.activeRunId" description="Nothing frozen yet. Run an evaluation, then click Freeze." :image-size="70" />
-      <el-table v-else :data="frozen" size="small" border>
+      <el-table v-else :data="frozen" row-key="taskCode" size="small" border>
         <el-table-column type="expand">
           <template #default="{ row }">
             <ol class="small"><li v-for="(s, i) in row.reasoningSteps" :key="i">{{ s }}</li></ol>
