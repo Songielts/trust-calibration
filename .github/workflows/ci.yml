@@ -52,3 +52,8 @@ jobs:
       - uses: actions/checkout@v5
       # Builds the backend and frontend images exactly as docker compose would; no .env needed.
       - run: docker compose build
+      # Checks that the production override file is valid (dummy values, nothing is started).
+      - run: docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet
+        env:
+          DB_PASSWORD: ci-check
+          ADMIN_TOKEN: ci-check

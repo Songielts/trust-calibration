@@ -1,0 +1,24 @@
+# Production overrides for the cloud server. Use together with the main file:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# Differences from local development:
+#   - only the website is published, on port 80; MySQL and the backend are reachable
+#     only inside the Docker network, so they cannot be attacked from the internet
+#   - DB_PASSWORD and ADMIN_TOKEN must be set in .env: the local defaults
+#     ("root", "admin123") are refused, and compose stops with an error instead
+
+services:
+  mysql:
+    ports: !reset []
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+
+  backend:
+    ports: !reset []
+    environment:
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:?Set ADMIN_TOKEN in .env}
+
+  frontend:
+    ports: !override
+      - "80:80"
