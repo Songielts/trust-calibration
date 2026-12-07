@@ -1,5 +1,7 @@
 # Trust Calibration Study Platform
 
+[![CI](https://github.com/Songielts/trust-calibration/actions/workflows/ci.yml/badge.svg)](https://github.com/Songielts/trust-calibration/actions/workflows/ci.yml)
+
 *README prose: about 1,250 words (code, commands and file paths not counted).*
 
 A web system for studying whether showing an AI agent's **capability signal** (its accuracy in a topic), alone or with its **step-by-step reasoning**, helps people trust the agent as much as it deserves. Participants answer 16 everyday questions, give their own answer first, then see the agent's advice and make a final decision. The system records reliance and trust, and a researcher dashboard computes trust-calibration measures. It implements the research question from my Assignment 1 review; the design rationale is in the project report.
@@ -30,7 +32,7 @@ More detail on the design, measures and API: [`docs/study-design.md`](docs/study
 | Frontend | Vue 3, Vite, Vue Router, Element Plus | Participant pages and researcher dashboard |
 | AI model in the system | DeepSeek `deepseek-chat` through its OpenAI-compatible API (configurable) | Generates the agent's answer and reasoning in the LLM modes |
 | AI tool for development | Claude (Anthropic), claude.ai | See *AI assistance* |
-| Tests and deployment | JUnit 5, Docker Compose, nginx | 27 tests; one-command start |
+| Tests and deployment | JUnit 5, Docker Compose, nginx, GitHub Actions | 27 tests, run on every push; one-command start |
 
 **Not yet decided**
 - Which agent mode the main study will use. The scripted agent is the current choice, because the LLM answered all 16 questions correctly (see below).
@@ -68,7 +70,7 @@ Results of comparing local and API models: [`docs/evaluation/model-comparison.md
 
 **Inspect the data:** the dashboard's **Export CSV** menu gives one row per decision, per participant or per model call.
 
-**Tests:** `cd backend` → `mvn test` (27 tests; no database or API key needed).
+**Tests:** `cd backend` → `mvn test` (27 tests; no database or API key needed). GitHub Actions also runs them on every push, builds the frontend and builds both Docker images ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
 
 ## LLM evaluation (summary)
 
@@ -101,6 +103,7 @@ v1–v3 were built before the repository was created on 8 Nov, so the first comm
 | 6 Dec | Local models through Ollama; model comparison (qwen2.5 3B/7B vs deepseek-chat) | Choose an agent model on evidence and keep data on the machine if needed | Same 16 questions, 4 calls each: 66% / 88% / 95% correct; no model's self-reported confidence separated right from wrong | [041ab4a](https://github.com/Songielts/trust-calibration/commit/041ab4a) |
 | 7 Dec | Every model call logs the model name and `system_fingerprint` the API returned (`ChatClient` now returns a `Reply` record; two new columns in the model-call CSV) | The requested model name is not proof of which model answered: provenance gap noted in A2 and A3 | New test with a fake provider (26 tests); first real call: a request for `deepseek-chat` was answered by `deepseek-flash` | [de86dbe](https://github.com/Songielts/trust-calibration/commit/de86dbe) |
 | 7 Dec | A connection timeout is now reported as "could not connect", not as "the model did not answer within 45 s" | `HttpConnectTimeoutException` is a subclass of `HttpTimeoutException`, so a server that could not be reached at all (e.g. a wrong host in the base-url) looked like a slow model | New unit test of the failure messages (27 tests) | [56e2e3d](https://github.com/Songielts/trust-calibration/commit/56e2e3d) |
+| 8 Dec | Continuous integration with GitHub Actions: backend tests, frontend build, Docker image build | Tests were only run by hand before each commit, and `docker compose up --build` skips them | First run on GitHub (see the Actions tab) | (this commit) |
 
 Full history: [commits on `main`](https://github.com/Songielts/trust-calibration/commits/main).
 
