@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
@@ -22,9 +23,13 @@ import java.util.List;
 @Component
 public class OpenAiCompatibleChatClient implements ChatClient {
 
+    /** How long to wait for the connection itself; llm.timeout-seconds covers the whole request. */
+    static final int CONNECT_TIMEOUT_SECONDS = 10;
+
     private final LlmSettings settings;
     private final ObjectMapper mapper = new ObjectMapper();
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+    private final HttpClient http = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(CONNECT_TIMEOUT_SECONDS)).build();
 
     public OpenAiCompatibleChatClient(LlmSettings settings) {
         this.settings = settings;
@@ -64,11 +69,8 @@ public class OpenAiCompatibleChatClient implements ChatClient {
         HttpResponse<String> response;
         try {
             response = http.send(request, HttpResponse.BodyHandlers.ofString());
-        } catch (HttpTimeoutException e) {
-            throw new LlmException("The model did not answer within " + settings.getTimeoutSeconds() + " s", e);
         } catch (IOException e) {
-            String why = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
-            throw new LlmException("Could not reach " + url + " (" + why + "). Check llm.base-url and your connection.", e);
+            throw new LlmException(describeFailure(e, url, settings.getTimeoutSeconds()), e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new LlmException("Interrupted", e);
@@ -89,6 +91,23 @@ public class OpenAiCompatibleChatClient implements ChatClient {
         } catch (IOException e) {
             throw new LlmException("Unreadable response: " + shorten(response.body()), e);
         }
+    }
+
+    /**
+     * Says which step failed. HttpConnectTimeoutException is a subclass of HttpTimeoutException,
+     * so it must be checked first: otherwise a server that cannot be reached at all (wrong
+     * host in base-url, a firewall dropping packets) is reported as a slow model.
+     */
+    static String describeFailure(IOException e, String url, int requestTimeoutSeconds) {
+        if (e instanceof HttpConnectTimeoutException) {
+            return "Could not connect to " + url + " within " + CONNECT_TIMEOUT_SECONDS
+                    + " s. Check llm.base-url and that the server is running.";
+        }
+        if (e instanceof HttpTimeoutException) {
+            return "The model did not answer within " + requestTimeoutSeconds + " s";
+        }
+        String why = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+        return "Could not reach " + url + " (" + why + "). Check llm.base-url and your connection.";
     }
 
     private static String shorten(String s) {
