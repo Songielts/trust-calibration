@@ -4,18 +4,29 @@
 # server may run only this script), or by hand:  bash scripts/deploy.sh
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
-COMPOSE="docker compose -f docker-compose.yml -f docker-compose.prod.yml"
+# Everything is inside main(), so bash reads the whole file before running it:
+# the git reset below may replace this very file while it is running.
+main() {
+    cd "$(dirname "$0")/.."
+    local compose="docker compose -f docker-compose.yml -f docker-compose.prod.yml"
 
-echo "== Updating code"
-git fetch --quiet origin main
-git reset --hard origin/main      # the server has no local changes; .env is untracked and kept
-git log --oneline -1
+    echo "== Updating code"
+    git fetch --quiet origin main
+    git reset --hard origin/main      # the server has no local changes; .env is untracked and kept
+    git log --oneline -1
 
-echo "== Rebuilding and restarting"
-$COMPOSE up -d --build --remove-orphans
+    echo "== Rebuilding"
+    $compose build
 
-echo "== Removing old images"
-docker image prune -f > /dev/null
+    echo "== Restarting"
+    $compose up -d mysql                                   # the database keeps running if unchanged
+    $compose up -d --force-recreate backend frontend       # always start the new images
 
-$COMPOSE ps
+    echo "== Removing old images"
+    docker image prune -f > /dev/null
+
+    $compose ps
+}
+
+main "$@"
+exit
