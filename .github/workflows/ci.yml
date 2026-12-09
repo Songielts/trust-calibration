@@ -1,5 +1,6 @@
 # Runs on every push and pull request to main: backend tests, frontend build,
 # and the Docker images that docker compose would build.
+# On a push to main, once all three pass, it deploys to the cloud server (CD).
 name: CI
 
 on:
@@ -57,3 +58,30 @@ jobs:
         env:
           DB_PASSWORD: ci-check
           ADMIN_TOKEN: ci-check
+
+  deploy:
+    name: Deploy to server
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [docker-images]
+    # Only for pushes to main (never for pull requests), and only once the repository
+    # variable DEPLOY_ENABLED is set to true (Settings > Secrets and variables > Actions).
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
+    concurrency: deploy-production
+    env:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+    steps:
+      - name: Set up the deploy key
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+      # On the server this key may only run scripts/deploy.sh (forced command in authorized_keys).
+      - name: Run scripts/deploy.sh on the server
+        run: ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$DEPLOY_HOST"
+      - name: Check that the site answers
+        run: curl --fail --silent --show-error --retry 15 --retry-delay 6 --retry-all-errors "http://$DEPLOY_HOST/api/domains" > /dev/null

@@ -32,7 +32,7 @@ More detail on the design, measures and API: [`docs/study-design.md`](docs/study
 | Frontend | Vue 3, Vite, Vue Router, Element Plus | Participant pages and researcher dashboard |
 | AI model in the system | DeepSeek `deepseek-chat` through its OpenAI-compatible API (configurable) | Generates the agent's answer and reasoning in the LLM modes |
 | AI tool for development | Claude (Anthropic), claude.ai | See *AI assistance* |
-| Tests and deployment | JUnit 5, Docker Compose, nginx, GitHub Actions | 27 tests, run on every push; one-command start |
+| Tests and deployment | JUnit 5, Docker Compose, nginx, GitHub Actions, Azure VM | 27 tests, run on every push; automatic deployment to the cloud server |
 
 **Not yet decided**
 - Which agent mode the main study will use. The scripted agent is the current choice, because the LLM answered all 16 questions correctly (see below).
@@ -72,6 +72,8 @@ Results of comparing local and API models: [`docs/evaluation/model-comparison.md
 
 **Tests:** `cd backend` → `mvn test` (27 tests; no database or API key needed). GitHub Actions also runs them on every push, builds the frontend and builds both Docker images ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
 
+**Cloud deployment.** The system runs on an Azure virtual machine (Ubuntu 24.04, 2 vCPU, 4 GiB) with Docker Compose and [`docker-compose.prod.yml`](docker-compose.prod.yml), which publishes only the website on port 80 (MySQL and the backend are reachable only inside the Docker network) and refuses to start without `DB_PASSWORD` and `ADMIN_TOKEN` in the server's own `.env`. After every push to `main` that passes CI, a deploy job connects over SSH and runs [`scripts/deploy.sh`](scripts/deploy.sh) (pull, rebuild, restart), then checks that the site answers. Its SSH key can run only that script. Not yet done: HTTPS (needs a domain name).
+
 ## LLM evaluation (summary)
 
 Each run sends all 16 tasks to the model three times with the same prompt, and the system checks every reply against the answer key. Every call is in [`docs/evaluation/llm_calls_2026-11-08.csv`](docs/evaluation/llm_calls_2026-11-08.csv).
@@ -105,6 +107,7 @@ v1–v3 were built before the repository was created on 8 Nov, so the first comm
 | 7 Dec | A connection timeout is now reported as "could not connect", not as "the model did not answer within 45 s" | `HttpConnectTimeoutException` is a subclass of `HttpTimeoutException`, so a server that could not be reached at all (e.g. a wrong host in the base-url) looked like a slow model | New unit test of the failure messages (27 tests) | [56e2e3d](https://github.com/Songielts/trust-calibration/commit/56e2e3d) |
 | 8 Dec | Continuous integration with GitHub Actions: backend tests, frontend build, Docker image build | Tests were only run by hand before each commit, and `docker compose up --build` skips them | First run on GitHub (see the Actions tab) | [53e96cd](https://github.com/Songielts/trust-calibration/commit/53e96cd) |
 | 8 Dec | Researcher dashboard: `translate="no"` on the page and a `row-key` on every table | With the browser's auto-translate on, the dashboard showed the wrong model and date although the database was right: translation replaces text nodes, so Vue could no longer update them | Frontend builds; checked in the browser with translation on | [ed89c1a](https://github.com/Songielts/trust-calibration/commit/ed89c1a) |
+| 8 Dec | Deployed to an Azure VM with a production compose override; continuous deployment from GitHub Actions | Make the system reachable for demonstration, and update it without logging in by hand | Site and dashboard open from the public IP; only port 80 is published; deploy job runs after CI | (this commit) |
 
 Full history: [commits on `main`](https://github.com/Songielts/trust-calibration/commits/main).
 
