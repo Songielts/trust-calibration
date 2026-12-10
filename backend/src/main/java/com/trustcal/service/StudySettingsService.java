@@ -11,6 +11,7 @@ public class StudySettingsService {
 
     static final String AGENT_MODE = "agent_mode";
     static final String ACTIVE_RUN = "active_evaluation_run";
+    static final String MODEL_PROFILE = "llm_model_profile";
 
     private final StudySettingRepository repository;
 
@@ -45,5 +46,15 @@ public class StudySettingsService {
 
     public void setActiveRunId(Long runId) {
         repository.save(new StudySetting(ACTIVE_RUN, runId == null ? "" : runId.toString()));
+    }
+
+    /** The id of the model profile chosen on the dashboard, or null if none was chosen yet. */
+    public String getModelProfileId() {
+        return repository.findById(MODEL_PROFILE).map(StudySetting::getValue)
+                .filter(v -> v != null && !v.isBlank()).orElse(null);
+    }
+
+    public void setModelProfileId(String id) {
+        repository.save(new StudySetting(MODEL_PROFILE, id));
     }
 }

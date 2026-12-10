@@ -346,4 +346,27 @@ class LlmAgentTest {
     private static FrozenRow row(List<FrozenRow> bank, String code) {
         return bank.stream().filter(r -> r.taskCode().equals(code)).findFirst().orElseThrow();
     }
+
+    @Test
+    void theResearcherCanSwitchModelsButNotWhileParticipantsGetLiveAnswers() {
+        LlmSettings two = new LlmSettings(List.of(
+                new ModelProfile("cloud", "Cloud model", "http://cloud", "cloud-model", "key", 45),
+                new ModelProfile("local", "Local model", "http://local", "local-model", "ollama", 120)), 0.7);
+        LlmAgentService service = new LlmAgentService(new LlmAdviceGenerator(model, two, db.advices), two,
+                db.tasks, db.domains, db.runs, db.advices, studySettings);
+        assertEquals("cloud", service.status().modelProfileId());
+        assertEquals(2, service.status().models().size());
+
+        assertEquals("local", service.selectModel("local").modelProfileId());
+        assertEquals("local-model", two.getModel(), "later calls go to the new model");
+        assertEquals(120, two.getTimeoutSeconds(), "with that model's own timeout");
+        assertEquals("local", studySettings.getModelProfileId(), "the choice is saved");
+        assertThrows(ApiException.class, () -> service.selectModel("nonexistent"));
+
+        service.freeze(service.runNow(1).id());
+        service.setMode("LLM_LIVE");
+        ApiException refused = assertThrows(ApiException.class, () -> service.selectModel("cloud"));
+        assertTrue(refused.getMessage().contains("live answers"));
+        assertEquals("local-model", two.getModel(), "nothing changed");
+    }
 }

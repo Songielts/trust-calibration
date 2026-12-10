@@ -18,12 +18,12 @@ import java.util.List;
 
 /**
  * Calls an OpenAI-compatible /chat/completions endpoint (DeepSeek by default; OpenAI, Qwen and
- * others work by changing llm.base-url and llm.Model). Uses only the JDK HTTP client.
+ * others work as entries in llm.profiles). Uses only the JDK HTTP client.
  */
 @Component
 public class OpenAiCompatibleChatClient implements ChatClient {
 
-    /** How long to wait for the connection itself; llm.timeout-seconds covers the whole request. */
+    /** How long to wait for the connection itself; the model profile's timeout-seconds covers the whole request. */
     static final int CONNECT_TIMEOUT_SECONDS = 10;
 
     private final LlmSettings settings;
@@ -103,13 +103,13 @@ public class OpenAiCompatibleChatClient implements ChatClient {
     static String describeFailure(IOException e, String url, int requestTimeoutSeconds) {
         if (e instanceof HttpConnectTimeoutException) {
             return "Could not connect to " + url + " within " + CONNECT_TIMEOUT_SECONDS
-                    + " s. Check llm.base-url and that the server is running.";
+                    + " s. Check the model's base URL and that the server is running.";
         }
         if (e instanceof HttpTimeoutException) {
             return "The model did not answer within " + requestTimeoutSeconds + " s";
         }
         String why = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
-        return "Could not reach " + url + " (" + why + "). Check llm.base-url and your connection.";
+        return "Could not reach " + url + " (" + why + "). Check the model's base URL and your connection.";
     }
 
     /** Could not connect at all: worth one more try. The model being too slow: not retried. */

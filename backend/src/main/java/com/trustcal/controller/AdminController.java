@@ -96,6 +96,14 @@ public class AdminController {
         return llmAgentService.status();
     }
 
+    /** Choose another model from llm.profiles; the circuit breaker starts afresh for it. */
+    @PutMapping("/llm/model")
+    public AgentStatus setModel(@RequestBody ModelRequest request) {
+        AgentStatus status = llmAgentService.selectModel(request.profileId());
+        modelClient.reset();
+        return status;
+    }
+
     @PutMapping("/llm/mode")
     public AgentStatus setMode(@RequestBody ModeRequest request) {
         return llmAgentService.setMode(request.mode());

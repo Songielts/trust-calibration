@@ -80,11 +80,32 @@ resilience4j:
 # Without a key the system runs normally with the scripted agent only.
 # ---------------------------------------------------------------------------
 llm:
-  base-url: ${LLM_BASE_URL:https://api.deepseek.com}
-  model: ${LLM_MODEL:deepseek-chat}
-  api-key: ${LLM_API_KEY:${DEEPSEEK_API_KEY:}}
   temperature: ${LLM_TEMPERATURE:0.7}
-  timeout-seconds: ${LLM_TIMEOUT_SECONDS:45}
   max-tokens: 600
   # parallel calls during an evaluation run
   evaluation-threads: 4
+  # Models the researcher can choose on the dashboard (AI agent tab). The first one is used until
+  # another is chosen; the choice is saved in the database and kept after a restart.
+  # Any OpenAI-compatible /chat/completions API works. Keys only from the environment, never here.
+  profiles:
+    - id: main
+      label: ${LLM_MODEL:deepseek-chat} (set in .env)
+      base-url: ${LLM_BASE_URL:https://api.deepseek.com}
+      model: ${LLM_MODEL:deepseek-chat}
+      # environment first; llm.api-key is still read from backend/local-secrets.yml for local runs
+      api-key: ${LLM_API_KEY:${DEEPSEEK_API_KEY:${llm.api-key:}}}
+      timeout-seconds: ${LLM_TIMEOUT_SECONDS:45}
+    - id: ollama-qwen-7b
+      label: Qwen 2.5 7B on your own computer (Ollama)
+      base-url: ${OLLAMA_BASE_URL:http://host.docker.internal:11434/v1}
+      model: qwen2.5:7b
+      api-key: ollama
+      timeout-seconds: 120
+      local: true
+    - id: ollama-qwen-3b
+      label: Qwen 2.5 3B on your own computer (Ollama)
+      base-url: ${OLLAMA_BASE_URL:http://host.docker.internal:11434/v1}
+      model: qwen2.5:3b
+      api-key: ollama
+      timeout-seconds: 120
+      local: true

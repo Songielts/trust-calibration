@@ -64,6 +64,11 @@ public class ResilientChatClient implements ChatClient {
         }
     }
 
+    /** After a switch to another model, the failures of the previous one must not keep the circuit open. */
+    public void reset() {
+        circuitBreaker.reset();
+    }
+
     /** What the dashboard shows about the model connection. failureRate is -1 until enough calls were made. */
     public record Health(String state, float failureRate, int recentCalls, int recentFailures,
                          long refusedWhileOpen, long succeededAfterRetry, long failedAfterRetry) {

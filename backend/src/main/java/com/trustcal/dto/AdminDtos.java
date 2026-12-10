@@ -137,10 +137,20 @@ public final class AdminDtos {
             Long activeRunId,
             int frozenAnswers,
             int taskCount,
-            Long runningRunId) {
+            Long runningRunId,
+            String modelProfileId,
+            List<ModelOption> models) {
+    }
+
+    /** A model the researcher can switch to. Never includes the API key. */
+    public record ModelOption(String id, String label, String model, String baseUrl, boolean configured,
+                              boolean local) {
     }
 
     public record ModeRequest(String mode) {
+    }
+
+    public record ModelRequest(String profileId) {
     }
 
     public record RunSummary(

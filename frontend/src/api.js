@@ -53,6 +53,7 @@ export const adminApi = {
   llmStatus: () => http.get('/admin/llm/status'),
   llmHealth: () => http.get('/admin/llm/health', { silent: true }),
   setAgentMode: (mode) => http.put('/admin/llm/mode', { mode }),
+  setModel: (profileId) => http.put('/admin/llm/model', { profileId }),
   testCall: (taskId) => http.post('/admin/llm/test', null, { params: { taskId }, timeout: 90000 }),
   startRun: (repetitions) => http.post('/admin/llm/runs', null, { params: { repetitions } }),
   runs: () => http.get('/admin/llm/runs'),

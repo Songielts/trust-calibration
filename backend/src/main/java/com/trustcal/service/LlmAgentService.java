@@ -59,6 +59,16 @@ public class LlmAgentService {
         this.studySettings = studySettings;
     }
 
+    /** Uses the model chosen on the dashboard before the restart, if it is still configured. */
+    @EventListener(ApplicationReadyEvent.class)
+    public void restoreChosenModel() {
+        String id = studySettings.getModelProfileId();
+        if (id == null) return;
+        settings.findProfile(id).ifPresentOrElse(settings::activate,
+                () -> log.warn("Model profile '{}' is no longer in llm.profiles; using '{}'", id,
+                        settings.getActiveProfile().getId()));
+    }
+
     /** A run cannot survive a restart: mark any run left RUNNING as FAILED. */
     @EventListener(ApplicationReadyEvent.class)
     public void recoverInterruptedRuns() {
@@ -77,7 +87,33 @@ public class LlmAgentService {
         return new AgentStatus(settings.isConfigured(), settings.getBaseUrl(), settings.getModel(),
                 settings.getTemperature(), PromptSpec.VERSION, PromptSpec.describe(), PromptSpec.CHECKED_CRITERIA,
                 PromptSpec.HUMAN_CRITERIA, studySettings.getAgentMode().name(), studySettings.getActiveRunId(),
-                frozen, (int) taskRepository.count(), runningRunId);
+                frozen, (int) taskRepository.count(), runningRunId, settings.getActiveProfile().getId(),
+                settings.getProfiles().stream()
+                        .map(p -> new ModelOption(p.getId(), p.getLabel(), p.getModel(), p.getBaseUrl(),
+                                p.isConfigured(), p.isLocal()))
+                        .toList());
+    }
+
+    /**
+     * Switches the model for every later call (test calls, evaluation runs, live advice).
+     * Refused while an evaluation run is going (its calls must all come from one model) and in live
+     * mode: participants would then get advice from a model other than the one whose accuracy they
+     * are shown. Frozen answers are unaffected: they stay what the evaluated model said.
+     */
+    public AgentStatus selectModel(String profileId) {
+        ModelProfile profile = settings.findProfile(profileId == null ? "" : profileId)
+                .orElseThrow(() -> ApiException.badRequest("Unknown model: " + profileId));
+        if (runningRunId != null) {
+            throw ApiException.conflict("Wait until the evaluation run has finished before changing the model");
+        }
+        if (studySettings.getAgentMode() == AgentMode.LLM_LIVE) {
+            throw ApiException.conflict("Participants are getting live answers: switch to the pre-generated or "
+                    + "scripted agent first, then change the model and run a new evaluation");
+        }
+        settings.activate(profile);
+        studySettings.setModelProfileId(profile.getId());
+        log.info("Model switched to '{}' ({})", profile.getId(), profile.getModel());
+        return status();
     }
 
     /** Applies to participants who register from now on; existing participants keep their mode. */

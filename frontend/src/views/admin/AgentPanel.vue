@@ -22,6 +22,23 @@
         </span>
       </p>
 
+      <!-- Which model answers: switching takes effect at once, without restarting the backend -->
+      <div v-if="status?.models?.length > 1" class="model-picker">
+        <span class="small">Model</span>
+        <el-select v-model="selectedModel" style="width: 380px">
+          <el-option v-for="m in status.models" :key="m.id" :value="m.id" :label="m.label" :disabled="!m.configured">
+            <span>{{ m.label }}</span>
+            <span class="small muted"> · {{ m.model }}{{ m.configured ? '' : ' · no API key' }}</span>
+          </el-option>
+        </el-select>
+        <el-button :disabled="selectedModel === status.modelProfileId" :loading="savingModel" @click="applyModel">
+          Use this model
+        </el-button>
+        <span v-if="chosenModel?.local" class="small muted">
+          Runs on your own computer with Ollama, so it works only when the system runs there too, not on the cloud server.
+        </span>
+      </div>
+
       <div class="modes">
         <label v-for="m in modes" :key="m.value" class="mode" :class="{ selected: selectedMode === m.value, disabled: !modeAvailable(m.value) }">
           <input v-model="selectedMode" type="radio" name="agent-mode" :value="m.value" :disabled="!modeAvailable(m.value)" />
@@ -237,6 +254,10 @@ const modes = [
 const topicShort = { SHOP: 'Shop', SCIENCE: 'Sci', HEALTH: 'Health', LOGIC: 'Logic' }
 
 const status = ref(null)
+const selectedModel = ref(null)
+const savingModel = ref(false)
+const chosenModel = computed(() => status.value?.models?.find((m) => m.id === selectedModel.value))
+
 // Circuit breaker around model calls (Resilience4j): CLOSED = normal, OPEN = calls paused, HALF_OPEN = testing again
 const health = ref(null)
 const connection = computed(() => {
@@ -283,6 +304,7 @@ async function loadStatus() {
   adminApi.llmHealth().then((h) => (health.value = h)).catch(() => {})
   status.value = await adminApi.llmStatus()
   selectedMode.value = status.value.agentMode
+  selectedModel.value = status.value.modelProfileId
 }
 
 async function loadRuns() {
@@ -304,6 +326,19 @@ async function poll() {
 async function loadFrozen() {
   frozen.value = await adminApi.frozen()
   activeDetail.value = status.value?.activeRunId ? await adminApi.run(status.value.activeRunId) : null
+}
+
+async function applyModel() {
+  savingModel.value = true
+  try {
+    status.value = await adminApi.setModel(selectedModel.value)
+    adminApi.llmHealth().then((h) => (health.value = h)).catch(() => {})
+    ElMessage.success(`Model calls now go to ${status.value.model}. Send a test call to check the connection.`)
+  } catch {
+    selectedModel.value = status.value.modelProfileId
+  } finally {
+    savingModel.value = false
+  }
 }
 
 async function applyMode() {
@@ -376,6 +411,7 @@ onBeforeUnmount(() => {
 .block:last-child { border-bottom: none; }
 .block-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .block-head h3 { margin: 0; }
+.model-picker { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
 .modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin: 12px 0; }
 .mode { display: flex; gap: 10px; align-items: flex-start; border: 1.5px solid var(--line); border-radius: 10px; padding: 10px 12px; cursor: pointer; }
 .mode span { display: flex; flex-direction: column; gap: 2px; }

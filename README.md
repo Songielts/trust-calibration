@@ -32,7 +32,7 @@ More detail on the design, measures and API: [`docs/study-design.md`](docs/study
 | Frontend | Vue 3, Vite, Vue Router, Element Plus | Participant pages and researcher dashboard |
 | AI model in the system | DeepSeek `deepseek-chat` through its OpenAI-compatible API (configurable) | Generates the agent's answer and reasoning in the LLM modes |
 | AI tool for development | Claude (Anthropic), claude.ai | See *AI assistance* |
-| Tests and deployment | JUnit 5, Docker Compose, nginx, GitHub Actions, Azure VM | 37 tests, run on every push; automatic deployment to the cloud server |
+| Tests and deployment | JUnit 5, Docker Compose, nginx, GitHub Actions, Azure VM | 38 tests, run on every push; automatic deployment to the cloud server |
 
 **Not yet decided**
 - Which agent mode the main study will use. The scripted agent is the current choice, because the LLM answered all 16 questions correctly (see below).
@@ -57,20 +57,16 @@ Study at http://localhost:8081, dashboard at http://localhost:8081/admin (user `
 
 Then, on the dashboard's **AI agent** tab: send a test call → run an evaluation → freeze it → choose the agent mode.
 
-**Local model (optional, data stays on your machine).** Install [Ollama](https://ollama.com), run `ollama pull qwen2.5:7b`, then put these lines in `.env` and run `docker compose up -d`:
-```
-LLM_API_KEY=ollama
-LLM_BASE_URL=http://host.docker.internal:11434/v1
-LLM_MODEL=qwen2.5:7b
-LLM_TIMEOUT_SECONDS=120
-```
+**Choosing the model.** The AI agent tab has a model list (from `llm.profiles` in `application.yml`): the model set in `.env` (DeepSeek by default) and two local models. Switching takes effect at once, without a restart, and is saved. It is refused while an evaluation is running and while participants get live answers, so the advice always comes from the model whose accuracy they are shown.
+
+**Local model (optional, data stays on your machine).** Install [Ollama](https://ollama.com), run `ollama pull qwen2.5:7b` (or `qwen2.5:3b`), start the system with Docker Desktop and choose the model on the AI agent tab. Local models are not reachable from the cloud server.
 Results of comparing local and API models: [`docs/evaluation/model-comparison.md`](docs/evaluation/model-comparison.md).
 
 **Preview a condition:** `/?demo=CAPABILITY_REASONING` (also `CONTROL`, `CAPABILITY`, `REASONING`; `/?demo=off` to stop). Demo sessions are excluded from the analysis.
 
 **Inspect the data:** the dashboard's **Export CSV** menu gives one row per decision, per participant or per model call.
 
-**Tests:** `cd backend` → `mvn test` (37 tests; no MySQL or API key needed). GitHub Actions also runs them on every push, builds the frontend and builds both Docker images ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
+**Tests:** `cd backend` → `mvn test` (38 tests; no MySQL or API key needed). GitHub Actions also runs them on every push, builds the frontend and builds both Docker images ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
 
 **Cloud deployment.** The system runs on an Azure virtual machine (Ubuntu 24.04, 2 vCPU, 4 GiB) with Docker Compose and [`docker-compose.prod.yml`](docker-compose.prod.yml), which publishes only the website on port 80 (MySQL and the backend are reachable only inside the Docker network) and refuses to start without `DB_PASSWORD`, `ADMIN_PASSWORD` and `JWT_SECRET` in the server's own `.env`. After every push to `main` that passes CI, a deploy job connects over SSH and runs [`scripts/deploy.sh`](scripts/deploy.sh) (pull, rebuild, restart), then checks that the site answers. Its SSH key can run only that script. Not yet done: HTTPS (needs a domain name).
 
@@ -114,7 +110,8 @@ v1–v3 were built before the repository was created on 8 Nov, so the first comm
 | 8 Dec | Deployed to an Azure VM with a production compose override; continuous deployment from GitHub Actions | Make the system reachable for demonstration, and update it without logging in by hand | Site and dashboard open from the public IP; only port 80 is published; the deploy key runs only `scripts/deploy.sh` | [acc2be6](https://github.com/Songielts/trust-calibration/commit/acc2be6) |
 | 9 Dec | Researcher sign-in with Spring Security: accounts with BCrypt-hashed passwords, signed JWT (2 h), roles ADMIN and VIEWER; replaces the shared `X-Admin-Token` | One shared token had no expiry, no accounts and no way to give read-only access | 5 new tests through the real filter chain (no token → 401, viewer change → 403, edited token → 401); 32 tests | [a501dd1](https://github.com/Songielts/trust-calibration/commit/a501dd1) |
 | 10 Dec | nginx sends `Cache-Control: no-cache` for `index.html` and a one-year cache for the hashed files in `/assets/` | After the sign-in deployment the browser still showed the old sign-in page from its cache, which the new backend rejected | Page updates without a hard refresh after the next deployment | [fc669a9](https://github.com/Songielts/trust-calibration/commit/fc669a9) |
-| 10 Dec | Resilience4j: retry and circuit breaker around every model call; sign-in limited to 5 attempts per minute per address; circuit state on the AI agent tab | A slow or failing model made each participant wait for a timeout before the fallback; the sign-in could be tried without limit | 5 new tests (retry recovers, timeout not retried, open circuit refuses without calling the model, 6th sign-in → 429); 37 tests | (this commit) |
+| 10 Dec | Resilience4j: retry and circuit breaker around every model call; sign-in limited to 5 attempts per minute per address; circuit state on the AI agent tab | A slow or failing model made each participant wait for a timeout before the fallback; the sign-in could be tried without limit | 5 new tests (retry recovers, timeout not retried, open circuit refuses without calling the model, 6th sign-in → 429); 37 tests | [f6bec0b](https://github.com/Songielts/trust-calibration/commit/f6bec0b) |
+| 10 Dec | Model chosen on the dashboard from a list (`llm.profiles`: the `.env` model plus local Qwen 2.5 7B/3B); takes effect without a restart, saved across restarts; circuit breaker reset on a switch | Comparing models meant editing `.env` and restarting the backend | New test: switch, saved choice, per-model timeout, refused in live mode; 38 tests | (this commit) |
 
 Full history: [commits on `main`](https://github.com/Songielts/trust-calibration/commits/main).
 
