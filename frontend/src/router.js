@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { getSession } from './session'
+import { getAuth } from './auth'
 
 const routes = [
   { path: '/', component: () => import('./views/WelcomeView.vue') },
@@ -21,7 +22,7 @@ const router = createRouter({
 
 router.beforeEach((to) => {
   if (to.meta.participant && !getSession()) return '/'
-  if (to.meta.admin && !sessionStorage.getItem('adminToken')) return '/admin/login'
+  if (to.meta.admin && !getAuth()) return '/admin/login'
   return true
 })
 

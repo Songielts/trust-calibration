@@ -1,7 +1,6 @@
 package com.trustcal.controller;
 
 import com.trustcal.config.ApiException;
-import com.trustcal.config.WebConfig;
 import com.trustcal.dto.AdminDtos.*;
 import com.trustcal.service.AnalyticsService;
 import com.trustcal.service.LlmAgentService;
@@ -17,7 +16,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
-/** Researcher endpoints, protected by the X-Admin-Token header (see WebConfig). */
+/**
+ * Researcher endpoints. Spring Security checks the JWT before any of these run (see SecurityConfig):
+ * GET needs the ADMIN or VIEWER role, everything else needs ADMIN. Sign-in is in AuthController.
+ */
 @RestController
 @RequestMapping("/api/admin")
 public class AdminController {
@@ -25,22 +27,12 @@ public class AdminController {
     private final AnalyticsService analyticsService;
     private final SimulationService simulationService;
     private final LlmAgentService llmAgentService;
-    private final WebConfig webConfig;
 
     public AdminController(AnalyticsService analyticsService, SimulationService simulationService,
-                           LlmAgentService llmAgentService, WebConfig webConfig) {
+                           LlmAgentService llmAgentService) {
         this.analyticsService = analyticsService;
         this.simulationService = simulationService;
         this.llmAgentService = llmAgentService;
-        this.webConfig = webConfig;
-    }
-
-    @PostMapping("/login")
-    public Map<String, Boolean> login(@Valid @RequestBody LoginRequest request) {
-        if (!webConfig.isValidAdminToken(request.token())) {
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "Incorrect admin token");
-        }
-        return Map.of("ok", true);
     }
 
     @GetMapping("/report")

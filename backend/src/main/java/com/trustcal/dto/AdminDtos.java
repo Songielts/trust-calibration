@@ -10,9 +10,6 @@ public final class AdminDtos {
     private AdminDtos() {
     }
 
-    public record LoginRequest(@NotBlank(message = "Please enter the admin token") String token) {
-    }
-
     public record ConditionMetrics(
             String condition,
             String label,

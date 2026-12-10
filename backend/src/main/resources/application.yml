@@ -24,14 +24,25 @@ spring:
       write-dates-as-timestamps: false
 
 study:
-  # Token required for /api/admin/** (sent as header X-Admin-Token). Change before deploying.
-  admin-token: ${ADMIN_TOKEN:admin123}
+  # Researcher accounts for the dashboard, created or updated at every start (see AdminAccountSeeder).
+  # Change ADMIN_PASSWORD before deploying. ADMIN_TOKEN is still read, for older .env files.
+  admin-username: ${ADMIN_USERNAME:admin}
+  admin-password: ${ADMIN_PASSWORD:${ADMIN_TOKEN:admin123}}
+  # Optional read-only account "viewer": set VIEWER_PASSWORD to create it
+  viewer-password: ${VIEWER_PASSWORD:}
   # Allow demo links such as http://localhost:5173/?demo=CAPABILITY that let a presenter choose the
   # condition. Demo sessions are flagged and excluded from the analysis by default.
   # Set DEMO_MODE=false when collecting real data.
   demo-mode-enabled: ${DEMO_MODE:true}
   # Frontend origin(s) allowed by CORS (not needed when the frontend proxies /api)
   allowed-origins: ${CORS_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,http://localhost:8081}
+
+# Signed tokens (JWT) for the dashboard. JWT_SECRET: at least 32 characters; set it in production,
+# otherwise a random key is used and researchers must sign in again after every restart.
+security:
+  jwt:
+    secret: ${JWT_SECRET:}
+    ttl-minutes: ${JWT_TTL_MINUTES:120}
 
 # ---------------------------------------------------------------------------
 # LLM agent (optional). Any OpenAI-compatible /chat/completions API works.

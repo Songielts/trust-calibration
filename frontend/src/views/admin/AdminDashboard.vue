@@ -26,6 +26,9 @@
             </el-dropdown-menu>
           </template>
         </el-dropdown>
+        <el-tag v-if="auth" :type="auth.role === 'ADMIN' ? 'success' : 'info'" effect="plain">
+          {{ auth.username }} · {{ auth.role === 'ADMIN' ? 'admin' : 'read-only' }}
+        </el-tag>
         <el-button text @click="logout">Sign out</el-button>
       </div>
     </div>
@@ -330,6 +333,7 @@ import { Download, QuestionFilled, Refresh } from '@element-plus/icons-vue'
 import BarChart from '../../components/BarChart.vue'
 import AgentPanel from './AgentPanel.vue'
 import { adminApi, studyApi } from '../../api'
+import { clearAuth, getAuth } from '../../auth'
 
 const router = useRouter()
 const tab = ref('overview')
@@ -514,8 +518,10 @@ function openDemo(condition) {
   window.open(`/?demo=${condition}`, '_blank', 'noopener')
 }
 
+const auth = getAuth()
+
 function logout() {
-  sessionStorage.removeItem('adminToken')
+  clearAuth()
   router.push('/admin/login')
 }
 

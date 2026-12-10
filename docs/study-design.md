@@ -92,7 +92,7 @@ The same four links are available as buttons at the top of the dashboard. A bann
 | POST | `/api/participants/{pid}/trials/{i}/final` | Stage 2 answer, confidence, trust |
 | POST | `/api/participants/{pid}/survey` | Questionnaire → debrief |
 | GET | `/api/participants/{pid}/debrief` | Results and explanations |
-| POST | `/api/admin/login` | Check admin token |
+| POST | `/api/auth/login` | Username + password → signed JWT (2 h) with the role ADMIN or VIEWER |
 | GET | `/api/admin/report?includeSimulated=&agentMode=` | All metrics (filter by agent mode) |
 | GET | `/api/admin/participants` · `/tasks` · `/domains` | Lists |
 | GET | `/api/admin/export/trials.csv` · `/participants.csv` | CSV export |
@@ -105,7 +105,7 @@ The same four links are available as buttons at the top of the dashboard. A bann
 | GET / PUT | `/api/admin/llm/frozen[/{taskId}]` | Frozen answers; replace one with another valid answer |
 | GET | `/api/admin/export/llm_calls.csv` | Every logged model call |
 
-Admin endpoints require the header `X-Admin-Token`.
+Admin endpoints require the header `Authorization: Bearer <JWT>`. GET endpoints (view, export) accept the ADMIN or VIEWER role; all others need ADMIN.
 
 ## 6. Limitations (mirroring the review)
 * The tasks are low-stakes, one-session lab tasks; findings may not transfer to repeated, real-world workflows.

@@ -57,7 +57,8 @@ jobs:
       - run: docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet
         env:
           DB_PASSWORD: ci-check
-          ADMIN_TOKEN: ci-check
+          ADMIN_PASSWORD: ci-check
+          JWT_SECRET: ci-check-ci-check-ci-check-ci-check
 
   deploy:
     name: Deploy to server

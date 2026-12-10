@@ -27,12 +27,12 @@ More detail on the design, measures and API: [`docs/study-design.md`](docs/study
 
 | Layer | Technology | Role |
 |---|---|---|
-| Backend | Java 17, Spring Boot 3.3, Spring Data JPA | REST API, experiment rules, analytics |
+| Backend | Java 17, Spring Boot 3.3, Spring Data JPA, Spring Security (JWT, BCrypt) | REST API, experiment rules, analytics, researcher sign-in with roles |
 | Database | MySQL 8 (H2 in-memory profile for quick demos) | Participants, trials, questionnaires, logged model calls |
 | Frontend | Vue 3, Vite, Vue Router, Element Plus | Participant pages and researcher dashboard |
 | AI model in the system | DeepSeek `deepseek-chat` through its OpenAI-compatible API (configurable) | Generates the agent's answer and reasoning in the LLM modes |
 | AI tool for development | Claude (Anthropic), claude.ai | See *AI assistance* |
-| Tests and deployment | JUnit 5, Docker Compose, nginx, GitHub Actions, Azure VM | 27 tests, run on every push; automatic deployment to the cloud server |
+| Tests and deployment | JUnit 5, Docker Compose, nginx, GitHub Actions, Azure VM | 32 tests, run on every push; automatic deployment to the cloud server |
 
 **Not yet decided**
 - Which agent mode the main study will use. The scripted agent is the current choice, because the LLM answered all 16 questions correctly (see below).
@@ -44,7 +44,7 @@ More detail on the design, measures and API: [`docs/study-design.md`](docs/study
 ```bash
 docker compose up -d --build
 ```
-Study at http://localhost:8081, dashboard at http://localhost:8081/admin (token `admin123`).
+Study at http://localhost:8081, dashboard at http://localhost:8081/admin (user `admin`, password `admin123`; set `ADMIN_PASSWORD` in `.env` to change it).
 
 **Local development** (JDK 17+, Maven, Node 18+, MySQL 8):
 1. Copy `backend/local-secrets.example.yml` to `backend/local-secrets.yml` (git-ignored) and set your MySQL password there, or set the environment variable `DB_PASSWORD`. The database and the 16 tasks are created on first start.
@@ -70,9 +70,11 @@ Results of comparing local and API models: [`docs/evaluation/model-comparison.md
 
 **Inspect the data:** the dashboard's **Export CSV** menu gives one row per decision, per participant or per model call.
 
-**Tests:** `cd backend` → `mvn test` (27 tests; no database or API key needed). GitHub Actions also runs them on every push, builds the frontend and builds both Docker images ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
+**Tests:** `cd backend` → `mvn test` (32 tests; no MySQL or API key needed). GitHub Actions also runs them on every push, builds the frontend and builds both Docker images ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
 
-**Cloud deployment.** The system runs on an Azure virtual machine (Ubuntu 24.04, 2 vCPU, 4 GiB) with Docker Compose and [`docker-compose.prod.yml`](docker-compose.prod.yml), which publishes only the website on port 80 (MySQL and the backend are reachable only inside the Docker network) and refuses to start without `DB_PASSWORD` and `ADMIN_TOKEN` in the server's own `.env`. After every push to `main` that passes CI, a deploy job connects over SSH and runs [`scripts/deploy.sh`](scripts/deploy.sh) (pull, rebuild, restart), then checks that the site answers. Its SSH key can run only that script. Not yet done: HTTPS (needs a domain name).
+**Cloud deployment.** The system runs on an Azure virtual machine (Ubuntu 24.04, 2 vCPU, 4 GiB) with Docker Compose and [`docker-compose.prod.yml`](docker-compose.prod.yml), which publishes only the website on port 80 (MySQL and the backend are reachable only inside the Docker network) and refuses to start without `DB_PASSWORD`, `ADMIN_PASSWORD` and `JWT_SECRET` in the server's own `.env`. After every push to `main` that passes CI, a deploy job connects over SSH and runs [`scripts/deploy.sh`](scripts/deploy.sh) (pull, rebuild, restart), then checks that the site answers. Its SSH key can run only that script. Not yet done: HTTPS (needs a domain name).
+
+**Researcher sign-in.** The dashboard uses Spring Security with signed tokens (JWT, HS256, valid for 2 hours). `POST /api/auth/login` checks the username and the BCrypt-hashed password and returns a token; the browser sends it as `Authorization: Bearer …`. Two roles: **ADMIN** (everything) and **VIEWER** (view and export only; created when `VIEWER_PASSWORD` is set). Participants stay anonymous and need no account.
 
 ## LLM evaluation (summary)
 
@@ -108,6 +110,7 @@ v1–v3 were built before the repository was created on 8 Nov, so the first comm
 | 8 Dec | Continuous integration with GitHub Actions: backend tests, frontend build, Docker image build | Tests were only run by hand before each commit, and `docker compose up --build` skips them | First run on GitHub (see the Actions tab) | [53e96cd](https://github.com/Songielts/trust-calibration/commit/53e96cd) |
 | 8 Dec | Researcher dashboard: `translate="no"` on the page and a `row-key` on every table | With the browser's auto-translate on, the dashboard showed the wrong model and date although the database was right: translation replaces text nodes, so Vue could no longer update them | Frontend builds; checked in the browser with translation on | [ed89c1a](https://github.com/Songielts/trust-calibration/commit/ed89c1a) |
 | 8 Dec | Deployed to an Azure VM with a production compose override; continuous deployment from GitHub Actions | Make the system reachable for demonstration, and update it without logging in by hand | Site and dashboard open from the public IP; only port 80 is published; the deploy key runs only `scripts/deploy.sh` | [acc2be6](https://github.com/Songielts/trust-calibration/commit/acc2be6) |
+| 9 Dec | Researcher sign-in with Spring Security: accounts with BCrypt-hashed passwords, signed JWT (2 h), roles ADMIN and VIEWER; replaces the shared `X-Admin-Token` | One shared token had no expiry, no accounts and no way to give read-only access | 5 new tests through the real filter chain (no token → 401, viewer change → 403, edited token → 401); 32 tests | (this commit) |
 
 Full history: [commits on `main`](https://github.com/Songielts/trust-calibration/commits/main).
 

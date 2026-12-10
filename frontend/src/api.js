@@ -1,13 +1,14 @@
 import axios from 'axios'
 import { ElMessage } from 'element-plus'
+import { getAuth, clearAuth } from './auth'
 
 const http = axios.create({ baseURL: '/api', timeout: 15000 })
 
-// Attach the admin token (if logged in) to researcher requests
+// Attach the researcher's JWT (if signed in) to dashboard requests
 http.interceptors.request.use((config) => {
-  const token = sessionStorage.getItem('adminToken')
-  if (token && config.url && config.url.startsWith('/admin')) {
-    config.headers['X-Admin-Token'] = token
+  const auth = getAuth()
+  if (auth && config.url && config.url.startsWith('/admin')) {
+    config.headers.Authorization = `Bearer ${auth.token}`
   }
   return config
 })
@@ -17,6 +18,11 @@ http.interceptors.response.use(
   (err) => {
     const msg = err.response?.data?.error || err.message || 'Request failed'
     if (!err.config?.silent) ElMessage.error(msg)
+    // Token missing, expired or invalid: back to the sign-in page
+    if (err.response?.status === 401 && err.config?.url?.startsWith('/admin')) {
+      clearAuth()
+      if (window.location.pathname !== '/admin/login') window.location.assign('/admin/login')
+    }
     return Promise.reject(err)
   }
 )
@@ -35,7 +41,7 @@ export const studyApi = {
 }
 
 export const adminApi = {
-  login: (token) => http.post('/admin/login', { token }),
+  login: (username, password) => http.post('/auth/login', { username, password }),
   report: (includeSimulated, agentMode) => http.get('/admin/report', { params: { includeSimulated, agentMode } }),
   participants: (includeSimulated) => http.get('/admin/participants', { params: { includeSimulated } }),
   tasks: () => http.get('/admin/tasks'),
@@ -56,7 +62,7 @@ export const adminApi = {
   async download(kind, includeSimulated) {
     const res = await axios.get(`/api/admin/export/${kind}.csv`, {
       params: { includeSimulated },
-      headers: { 'X-Admin-Token': sessionStorage.getItem('adminToken') || '' },
+      headers: { Authorization: `Bearer ${getAuth()?.token || ''}` },
       responseType: 'blob'
     })
     const url = URL.createObjectURL(res.data)
