@@ -2,6 +2,7 @@ package com.trustcal.config;
 
 import com.trustcal.entity.DecisionTask;
 import com.trustcal.entity.DomainProfile;
+import com.trustcal.entity.TaskSet;
 import com.trustcal.repository.DecisionTaskRepository;
 import com.trustcal.repository.DomainProfileRepository;
 import org.slf4j.Logger;
@@ -46,6 +47,20 @@ public class DataSeeder implements CommandLineRunner {
         if (taskRepository.count() == 0) {
             taskRepository.saveAll(tasks());
             log.info("Seeded decision tasks");
+        }
+        // Databases from before task sets existed: their 16 questions have no set yet
+        List<DecisionTask> unmarked = taskRepository.findAll().stream()
+                .filter(t -> t.getTaskSet() == TaskSet.STANDARD).toList();
+        if (unmarked.size() > taskRepository.findByTaskSetOrderByDisplayOrderAsc(TaskSet.STANDARD).size()) {
+            unmarked.forEach(t -> t.setTaskSet(TaskSet.STANDARD));
+            taskRepository.saveAll(unmarked);
+            log.info("Marked {} existing questions as the standard set", unmarked.size());
+        }
+        if (taskRepository.findByTaskSetOrderByDisplayOrderAsc(TaskSet.HARD).isEmpty()) {
+            List<DecisionTask> hard = hardTasks();
+            hard.forEach(t -> t.setTaskSet(TaskSet.HARD));
+            taskRepository.saveAll(hard);
+            log.info("Seeded the harder question set");
         }
     }
 
@@ -223,6 +238,167 @@ public class DataSeeder implements CommandLineRunner {
                         "On day 48 the lake is fully covered.",
                         "So one day earlier, on day 47, it must have covered exactly half."),
                 "Because the patch doubles daily, it is half the size one day before full coverage.", order++));
+
+        return t;
+    }
+
+    /**
+     * The harder set: same four topics, written so that real language models make mistakes.
+     * Most items change one detail of a well-known puzzle, so that the famous answer is now wrong
+     * (a model that recognises the puzzle tends to give the famous answer); others count letters
+     * or chain several steps. Which items models actually miss is measured with an evaluation run,
+     * not assumed. The scripted agent keeps the original design: correct 4/4, 3/4, 2/4 and 3/4.
+     */
+    private List<DecisionTask> hardTasks() {
+        List<DecisionTask> t = new ArrayList<>();
+        int order = 1;
+
+        // ---------------- Shopping & Pricing (scripted agent correct 4/4) ----------------
+        t.add(new DecisionTask("H-SHOP-1", "SHOP",
+                "Brand A sells rice at 750 g for £2.85. Brand B sells 1.2 kg for £4.50. Which is cheaper per kilogram?",
+                List.of("Brand A", "Brand B", "They cost the same per kilogram"), 1, 1,
+                List.of("Brand A: £2.85 ÷ 0.75 kg = £3.80 per kg.",
+                        "Brand B: £4.50 ÷ 1.2 kg = £3.75 per kg.",
+                        "£3.75 is less than £3.80, so Brand B is cheaper per kilogram."),
+                "A costs £3.80/kg and B £3.75/kg; the bigger pack is slightly cheaper.", order++));
+
+        t.add(new DecisionTask("H-SHOP-2", "SHOP",
+                "A receipt shows £96.00, which includes 20% VAT. How much of the £96.00 is VAT?",
+                List.of("£19.20", "£16.00", "£20.00", "£14.40"), 1, 1,
+                List.of("A price including 20% VAT is 120% of the price before VAT.",
+                        "Price before VAT: £96.00 ÷ 1.2 = £80.00.",
+                        "VAT is £96.00 − £80.00 = £16.00, not 20% of £96."),
+                "VAT is 20% of the net price (£80), so it is £16, not 20% of the gross £96 (£19.20).", order++));
+
+        t.add(new DecisionTask("H-SHOP-3", "SHOP",
+                "Yoghurts cost £0.85 each and are on '3 for the price of 2'. The offer applies to every group of three. "
+                        + "How much do 7 yoghurts cost?",
+                List.of("£4.25", "£5.95", "£3.97", "£5.10"), 0, 0,
+                List.of("Seven yoghurts make two full groups of three plus one extra.",
+                        "Each group of three costs the price of two, so you pay for 2 + 2 + 1 = 5 yoghurts.",
+                        "5 × £0.85 = £4.25."),
+                "Two groups of three (pay for four) plus one single yoghurt: 5 × £0.85 = £4.25.", order++));
+
+        t.add(new DecisionTask("H-SHOP-4", "SHOP",
+                "A shop raised a price by 25% to £60. A week later it takes 20% off the new price. "
+                        + "Compared with the price before the rise, the final price is…",
+                List.of("lower", "exactly the same", "higher"), 1, 1,
+                List.of("Before the rise: £60 ÷ 1.25 = £48.",
+                        "After 20% off: £60 × 0.80 = £48.",
+                        "The final price equals the original £48."),
+                "+25% then −20% cancel out exactly: 1.25 × 0.80 = 1.", order++));
+
+        // ---------------- Everyday Science (scripted agent correct 3/4) ----------------
+        t.add(new DecisionTask("H-SCI-1", "SCIENCE",
+                "An ice cube made of fresh water floats in a glass of salt water that is filled exactly to the brim. "
+                        + "When the ice has melted, what has happened?",
+                List.of("The glass has overflowed", "The level is exactly the same", "The level has dropped"), 0, 1,
+                List.of("A floating object displaces its own weight of water.",
+                        "When the ice melts it turns into exactly the volume it displaced.",
+                        "So the level stays the same."),
+                "In fresh water the level would stay the same. Salt water is denser, so the ice displaces less volume "
+                        + "than the fresh water it melts into: the level rises and the full glass overflows.", order++));
+
+        t.add(new DecisionTask("H-SCI-2", "SCIENCE",
+                "You are in a small boat on a pond with a block of wood in the boat. You throw the wood into the pond, "
+                        + "where it floats. What happens to the water level of the pond?",
+                List.of("It rises", "It falls", "It stays the same"), 2, 2,
+                List.of("In the boat, the wood's weight is carried by the boat, which displaces that weight of water.",
+                        "Floating in the pond, the wood displaces its own weight of water itself.",
+                        "Either way the same weight of water is displaced, so the level stays the same."),
+                "Unlike a stone (which sinks and lowers the level), floating wood displaces its weight in both places.", order++));
+
+        t.add(new DecisionTask("H-SCI-3", "SCIENCE",
+                "A car drives 60 km at 30 km/h and then another 60 km at 90 km/h. What is its average speed for the whole trip?",
+                List.of("60 km/h", "45 km/h", "50 km/h", "55 km/h"), 1, 1,
+                List.of("First part: 60 km ÷ 30 km/h = 2 hours.",
+                        "Second part: 60 km ÷ 90 km/h = 40 minutes.",
+                        "Total: 120 km in 2 h 40 min = 120 ÷ 2.667 = 45 km/h."),
+                "Average speed is total distance over total time; the slow part takes longer, so it weighs more.", order++));
+
+        t.add(new DecisionTask("H-SCI-4", "SCIENCE",
+                "A 2 kW kettle heats 1.5 litres of water from 20 °C to 100 °C. Ignoring heat losses, about how long does it take? "
+                        + "(Heating 1 kg of water by 1 °C takes 4.2 kJ.)",
+                List.of("About 2 minutes", "About 4 minutes", "About 8 minutes", "About 12 minutes"), 1, 1,
+                List.of("Energy: 1.5 kg × 4.2 kJ × 80 °C = 504 kJ.",
+                        "A 2 kW kettle supplies 2 kJ per second.",
+                        "504 ÷ 2 = 252 seconds, about 4 minutes."),
+                "504 kJ at 2 kJ/s is 252 s ≈ 4.2 minutes.", order++));
+
+        // ---------------- Health & Nutrition (scripted agent correct 2/4) ----------------
+        t.add(new DecisionTask("H-HEALTH-1", "HEALTH",
+                "You take one tablet every 8 hours, starting with the first tablet on Monday at 22:30. "
+                        + "When do you take the fifth tablet?",
+                List.of("Wednesday 06:30", "Tuesday 22:30", "Wednesday 14:30", "Tuesday 14:30"), 0, 2,
+                List.of("Five tablets at 8-hour intervals: 5 × 8 = 40 hours.",
+                        "Monday 22:30 plus 40 hours is Wednesday 14:30."),
+                "Between the 1st and the 5th tablet there are four intervals, 32 hours: Mon 22:30, Tue 06:30, "
+                        + "Tue 14:30, Tue 22:30, Wed 06:30.", order++));
+
+        t.add(new DecisionTask("H-HEALTH-2", "HEALTH",
+                "A condition affects 1 in 1,000 people. A test detects every case but gives a false positive in 5% of "
+                        + "healthy people. Someone tests positive on two independent tests. About how likely is it they have the condition?",
+                List.of("About 2%", "About 29%", "About 95%", "About 99.75%"), 1, 0,
+                List.of("Out of 1,000 people, 1 has the condition and tests positive.",
+                        "About 5% of the 999 healthy people, roughly 50, also test positive.",
+                        "So a positive result means about 1 in 51, around 2%."),
+                "One positive gives about 2%, but the second independent positive makes it 20 times more likely again: "
+                        + "odds 1:999 × 20 × 20 = 400:999, about 29%.", order++));
+
+        t.add(new DecisionTask("H-HEALTH-3", "HEALTH",
+                "A headline says a drug 'halves the risk' of a condition. In the trial, 4 in 1,000 people on placebo got the "
+                        + "condition, and 2 in 1,000 on the drug. How many people must take the drug for one of them to avoid it?",
+                List.of("2", "50", "500", "5,000"), 2, 2,
+                List.of("The risk falls from 4 in 1,000 to 2 in 1,000.",
+                        "That is an absolute reduction of 2 in 1,000.",
+                        "1,000 ÷ 2 = 500 people must take it for one to benefit."),
+                "'Halves the risk' is the relative reduction; the absolute reduction is 0.2%, so 500 people per case avoided.", order++));
+
+        t.add(new DecisionTask("H-HEALTH-4", "HEALTH",
+                "Caffeine has a half-life of about 5 hours. You drink 200 mg at 16:00 and another 100 mg at 19:00. "
+                        + "About how much caffeine is still in your body at 01:00?",
+                List.of("About 25 mg", "About 50 mg", "About 100 mg", "About 150 mg"), 2, 2,
+                List.of("The 200 mg has had 9 hours: 200 × 0.5^(9/5) ≈ 57 mg.",
+                        "The 100 mg has had 6 hours: 100 × 0.5^(6/5) ≈ 44 mg.",
+                        "Together about 100 mg."),
+                "About 57 mg + 44 mg ≈ 100 mg remain at 01:00.", order++));
+
+        // ---------------- Logical Reasoning (scripted agent correct 3/4) ----------------
+        t.add(new DecisionTask("H-LOGIC-1", "LOGIC",
+                "A car is behind one of three doors and goats are behind the others. You pick door 1. The host, who does "
+                        + "NOT know where the car is, opens door 3 at random, and it happens to show a goat. Should you switch to door 2?",
+                List.of("Yes: switching wins 2/3 of the time", "No: staying wins 2/3 of the time",
+                        "It makes no difference: each door now has a 1/2 chance"), 2, 0,
+                List.of("Your first pick has a 1/3 chance of hiding the car.",
+                        "The host has shown a goat, so the remaining 2/3 moves to door 2.",
+                        "Switching wins 2/3 of the time."),
+                "The famous 2/3 needs a host who knows and always shows a goat. A host who opens a door at random and "
+                        + "happens to show a goat leaves doors 1 and 2 equally likely (1/6 each before normalising).", order++));
+
+        t.add(new DecisionTask("H-LOGIC-2", "LOGIC",
+                "A bat and a ball cost £1.10 in total. The bat costs £1.00. How much does the ball cost?",
+                List.of("5p", "10p", "£1.05", "55p"), 1, 1,
+                List.of("The bat costs £1.00.",
+                        "The ball is the rest of the £1.10: £1.10 − £1.00.",
+                        "The ball costs 10p."),
+                "Here the bat simply costs £1.00 (not '£1.00 more than the ball' as in the famous puzzle), so the ball is 10p.", order++));
+
+        t.add(new DecisionTask("H-LOGIC-3", "LOGIC",
+                "How many times does the letter 'e' appear in the two words 'nevertheless independence'?",
+                List.of("6", "7", "8", "9"), 2, 2,
+                List.of("'nevertheless': n-E-v-E-r-t-h-E-l-E-s-s has 4.",
+                        "'independence': i-n-d-E-p-E-n-d-E-n-c-E has 4.",
+                        "4 + 4 = 8."),
+                "Each word contains four e's, 8 in total.", order++));
+
+        t.add(new DecisionTask("H-LOGIC-4", "LOGIC",
+                "A farmer must take one goat across a river. The boat can carry the farmer and up to two animals. "
+                        + "What is the smallest number of one-way crossings needed?",
+                List.of("1", "3", "5", "7"), 0, 0,
+                List.of("The farmer and the goat fit in the boat together.",
+                        "Nothing else needs to be carried or protected.",
+                        "One crossing is enough."),
+                "There is no wolf or cabbage here: the farmer simply rows across with the goat once.", order++));
 
         return t;
     }

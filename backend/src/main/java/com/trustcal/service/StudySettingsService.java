@@ -2,6 +2,7 @@ package com.trustcal.service;
 
 import com.trustcal.entity.AgentMode;
 import com.trustcal.entity.StudySetting;
+import com.trustcal.entity.TaskSet;
 import com.trustcal.repository.StudySettingRepository;
 import org.springframework.stereotype.Service;
 
@@ -12,6 +13,7 @@ public class StudySettingsService {
     static final String AGENT_MODE = "agent_mode";
     static final String ACTIVE_RUN = "active_evaluation_run";
     static final String MODEL_PROFILE = "llm_model_profile";
+    static final String TASK_SET = "task_set";
 
     private final StudySettingRepository repository;
 
@@ -46,6 +48,21 @@ public class StudySettingsService {
 
     public void setActiveRunId(Long runId) {
         repository.save(new StudySetting(ACTIVE_RUN, runId == null ? "" : runId.toString()));
+    }
+
+    /** The question set new participants and evaluation runs use. */
+    public TaskSet getTaskSet() {
+        return repository.findById(TASK_SET).map(s -> {
+            try {
+                return TaskSet.valueOf(s.getValue());
+            } catch (Exception e) {
+                return TaskSet.STANDARD;
+            }
+        }).orElse(TaskSet.STANDARD);
+    }
+
+    public void setTaskSet(TaskSet taskSet) {
+        repository.save(new StudySetting(TASK_SET, taskSet.name()));
     }
 
     /** The id of the model profile chosen on the dashboard, or null if none was chosen yet. */

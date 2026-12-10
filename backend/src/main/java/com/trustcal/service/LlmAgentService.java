@@ -87,11 +87,50 @@ public class LlmAgentService {
         return new AgentStatus(settings.isConfigured(), settings.getBaseUrl(), settings.getModel(),
                 settings.getTemperature(), PromptSpec.VERSION, PromptSpec.describe(), PromptSpec.CHECKED_CRITERIA,
                 PromptSpec.HUMAN_CRITERIA, studySettings.getAgentMode().name(), studySettings.getActiveRunId(),
-                frozen, (int) taskRepository.count(), runningRunId, settings.getActiveProfile().getId(),
+                frozen, activeTasks().size(), runningRunId, settings.getActiveProfile().getId(),
                 settings.getProfiles().stream()
                         .map(p -> new ModelOption(p.getId(), p.getLabel(), p.getModel(), p.getBaseUrl(),
                                 p.isConfigured(), p.isLocal()))
+                        .toList(),
+                studySettings.getTaskSet().name(),
+                Arrays.stream(TaskSet.values())
+                        .map(s -> new TaskSetOption(s.name(), s.getLabel(), tasksOf(s).size()))
                         .toList());
+    }
+
+    private List<DecisionTask> tasksOf(TaskSet set) {
+        return taskRepository.findByTaskSetOrderByDisplayOrderAsc(set);
+    }
+
+    private List<DecisionTask> activeTasks() {
+        return tasksOf(studySettings.getTaskSet());
+    }
+
+    /**
+     * Chooses the question set for participants who register from now on and for new evaluation runs.
+     * Only with the scripted agent: the LLM modes depend on a run measured on one set, so after a switch
+     * the researcher runs and freezes a new evaluation before choosing an LLM mode again.
+     */
+    public AgentStatus selectTaskSet(String value) {
+        TaskSet set;
+        try {
+            set = TaskSet.valueOf(value == null ? "" : value.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw ApiException.badRequest("Unknown question set: " + value);
+        }
+        if (runningRunId != null) {
+            throw ApiException.conflict("Wait until the evaluation run has finished before changing the questions");
+        }
+        if (studySettings.getAgentMode() != AgentMode.SCRIPTED) {
+            throw ApiException.conflict("Switch to the scripted agent first: the LLM modes use answers and an accuracy "
+                    + "measured on the current questions");
+        }
+        if (set != studySettings.getTaskSet()) {
+            studySettings.setTaskSet(set);
+            studySettings.setActiveRunId(null);   // its accuracy was measured on the other questions
+            log.info("Question set switched to {}", set);
+        }
+        return status();
     }
 
     /**
@@ -126,7 +165,8 @@ public class LlmAgentService {
         }
         if (mode.usesLlm()) {
             Long active = studySettings.getActiveRunId();
-            if (active == null || runRepository.findById(active).isEmpty()) {
+            if (active == null || runRepository.findById(active)
+                    .filter(r -> r.getTaskSet() == studySettings.getTaskSet()).isEmpty()) {
                 throw ApiException.badRequest("Run an evaluation and freeze its answers first: "
                         + "the LLM modes need a measured capability signal");
             }
@@ -142,7 +182,7 @@ public class LlmAgentService {
 
     public TestCallResult testCall(Long taskId) {
         DecisionTask task = taskId == null
-                ? taskRepository.findAllByOrderByDisplayOrderAsc().stream().findFirst()
+                ? activeTasks().stream().findFirst()
                 .orElseThrow(() -> ApiException.notFound("No tasks"))
                 : taskRepository.findById(taskId).orElseThrow(() -> ApiException.notFound("Task not found"));
         String domainName = domainName(task);
@@ -185,7 +225,8 @@ public class LlmAgentService {
         run.setPromptVersion(PromptSpec.VERSION);
         run.setTemperature(settings.getTemperature());
         run.setRepetitions(repetitions);
-        run.setTotalCalls((int) taskRepository.count() * repetitions);
+        run.setTaskSet(studySettings.getTaskSet());
+        run.setTotalCalls(activeTasks().size() * repetitions);
         runRepository.save(run);
         runningRunId = run.getId();
         return run;
@@ -194,7 +235,7 @@ public class LlmAgentService {
     private void execute(EvaluationRun run) {
         ExecutorService pool = Executors.newFixedThreadPool(settings.getEvaluationThreads());
         try {
-            List<DecisionTask> tasks = taskRepository.findAllByOrderByDisplayOrderAsc();
+            List<DecisionTask> tasks = tasksOf(run.getTaskSet());
             Map<String, String> names = domainNames();
             List<Future<?>> futures = new ArrayList<>();
             for (int rep = 0; rep < run.getRepetitions(); rep++) {
@@ -250,7 +291,7 @@ public class LlmAgentService {
         Map<Long, List<LlmAdvice>> byTask = adviceRepository.findByRunIdWithTask(runId).stream()
                 .collect(Collectors.groupingBy(a -> a.getTask().getId(), LinkedHashMap::new, Collectors.toList()));
         List<TaskResult> results = new ArrayList<>();
-        for (DecisionTask task : taskRepository.findAllByOrderByDisplayOrderAsc()) {
+        for (DecisionTask task : tasksOf(run.getTaskSet())) {
             List<LlmAdvice> calls = byTask.getOrDefault(task.getId(), List.of());
             Map<String, Integer> counts = new LinkedHashMap<>();
             for (LlmAdvice c : calls) {
@@ -276,6 +317,9 @@ public class LlmAgentService {
         EvaluationRun run = runRepository.findById(runId).orElseThrow(() -> ApiException.notFound("Run not found"));
         if (run.getStatus() != EvaluationRun.Status.COMPLETED) {
             throw ApiException.badRequest("Only a completed run can be frozen");
+        }
+        if (run.getTaskSet() != studySettings.getTaskSet()) {
+            throw ApiException.badRequest("This run was measured on the other question set");
         }
         for (LlmAdvice a : adviceRepository.findFrozenWithTask()) {
             a.setFrozen(false);
@@ -324,7 +368,7 @@ public class LlmAgentService {
                 : adviceRepository.findByRunIdWithTask(activeRun).stream().filter(LlmAdvice::isValid)
                 .collect(Collectors.groupingBy(a -> a.getTask().getId()));
         List<FrozenRow> rows = new ArrayList<>();
-        for (DecisionTask task : taskRepository.findAllByOrderByDisplayOrderAsc()) {
+        for (DecisionTask task : activeTasks()) {
             LlmAdvice a = frozen.get(task.getId());
             List<LlmAdvice> calls = runCalls.getOrDefault(task.getId(), List.of());
             boolean majority = a != null && !calls.isEmpty() && a.getAnswerIndex() == majorityAnswer(calls);
@@ -385,7 +429,7 @@ public class LlmAgentService {
                 ? (int) adviceRepository.countByRunId(r.getId()) : r.getTotalCalls();
         Double validRate = r.getValidCalls() == null || r.getTotalCalls() == 0 ? null : r.getValidCalls() / (double) r.getTotalCalls();
         Double accuracy = r.getCorrectCalls() == null || r.getTotalCalls() == 0 ? null : r.getCorrectCalls() / (double) r.getTotalCalls();
-        return new RunSummary(r.getId(), r.getStatus().name(), r.getModel(), r.getPromptVersion(), r.getTemperature(),
+        return new RunSummary(r.getId(), r.getStatus().name(), r.getTaskSet().name(), r.getModel(), r.getPromptVersion(), r.getTemperature(),
                 r.getRepetitions(), r.getTotalCalls(), completed, r.getValidCalls(), r.getCorrectCalls(), validRate,
                 accuracy, r.getDomainAccuracy(), Objects.equals(r.getId(), studySettings.getActiveRunId()), r.getNote(),
                 r.getStartedAt(), r.getFinishedAt());

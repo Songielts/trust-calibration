@@ -139,7 +139,15 @@ public final class AdminDtos {
             int taskCount,
             Long runningRunId,
             String modelProfileId,
-            List<ModelOption> models) {
+            List<ModelOption> models,
+            String taskSet,
+            List<TaskSetOption> taskSets) {
+    }
+
+    public record TaskSetOption(String id, String label, int taskCount) {
+    }
+
+    public record TaskSetRequest(String taskSet) {
     }
 
     /** A model the researcher can switch to. Never includes the API key. */
@@ -156,6 +164,7 @@ public final class AdminDtos {
     public record RunSummary(
             Long id,
             String status,
+            String taskSet,
             String model,
             String promptVersion,
             double temperature,

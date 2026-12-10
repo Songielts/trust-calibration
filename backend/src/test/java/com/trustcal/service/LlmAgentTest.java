@@ -369,4 +369,27 @@ class LlmAgentTest {
         assertTrue(refused.getMessage().contains("live answers"));
         assertEquals("local-model", two.getModel(), "nothing changed");
     }
+
+    @Test
+    void theQuestionSetCanOnlyChangeWithTheScriptedAgentAndRunsBelongToOneSet() {
+        RunSummary standardRun = agent.runNow(1);
+        agent.freeze(standardRun.id());
+        agent.setMode("LLM_FROZEN");
+        assertThrows(ApiException.class, () -> agent.selectTaskSet("HARD"), "not while LLM answers are served");
+
+        agent.setMode("SCRIPTED");
+        AgentStatus status = agent.selectTaskSet("HARD");
+        assertEquals("HARD", status.taskSet());
+        assertNull(status.activeRunId(), "the old run measured the other questions");
+        assertThrows(ApiException.class, () -> agent.setMode("LLM_FROZEN"), "needs a run on the harder questions");
+        assertThrows(ApiException.class, () -> agent.freeze(standardRun.id()), "a standard run cannot be frozen now");
+
+        RunSummary hardRun = agent.runNow(1);
+        assertEquals("HARD", hardRun.taskSet());
+        assertEquals(16, hardRun.totalCalls());
+        assertTrue(agent.runDetail(hardRun.id()).tasks().stream().allMatch(t -> t.taskCode().startsWith("H-")));
+        agent.freeze(hardRun.id());
+        assertEquals("LLM_FROZEN", agent.setMode("LLM_FROZEN").agentMode());
+        assertThrows(ApiException.class, () -> agent.selectTaskSet("NOT_A_SET"));
+    }
 }

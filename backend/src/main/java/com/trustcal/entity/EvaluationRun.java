@@ -25,6 +25,11 @@ public class EvaluationRun {
     @Column(nullable = false, length = 100)
     private String model;
 
+    /** The question set the run was measured on; its accuracy is a capability signal only for that set. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "task_set", length = 20)
+    private TaskSet taskSet = TaskSet.STANDARD;
+
     @Column(name = "prompt_version", nullable = false, length = 20)
     private String promptVersion;
 
@@ -68,6 +73,8 @@ public class EvaluationRun {
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
+    public TaskSet getTaskSet() { return taskSet == null ? TaskSet.STANDARD : taskSet; }
+    public void setTaskSet(TaskSet taskSet) { this.taskSet = taskSet; }
     public String getModel() { return model; }
     public void setModel(String model) { this.model = model; }
     public String getPromptVersion() { return promptVersion; }

@@ -8,6 +8,7 @@ import com.trustcal.dto.ParticipantDtos.*;
 import com.trustcal.entity.DecisionTask;
 import com.trustcal.entity.ExperimentCondition;
 import com.trustcal.entity.Participant;
+import com.trustcal.entity.TaskSet;
 import com.trustcal.llm.LlmAdviceGenerator;
 import com.trustcal.llm.LlmException;
 import com.trustcal.llm.LlmSettings;
@@ -30,6 +31,7 @@ class ExperimentFlowTest {
     private InMemoryRepositories db;
     private ExperimentService experiment;
     private AnalyticsService analytics;
+    private StudySettingsService studySettings;
     private SimulationService simulation;
 
     /** Decides a participant's behaviour on one question: {initialAnswer, finalAnswer, trustRating}. */
@@ -46,9 +48,10 @@ class ExperimentFlowTest {
             throw new LlmException("not used in these tests");
         }, llm, db.advices);
         AdviceProvider provider = new AdviceProvider(generator, db.advices, db.runs);
+        studySettings = new StudySettingsService(db.settings);
         experiment = new ExperimentService(db.participants, db.tasks, db.domains, db.trials, db.surveys,
-                provider, new StudySettingsService(db.settings), llm);
-        analytics = new AnalyticsService(db.participants, db.trials, db.surveys, db.tasks, db.domains);
+                provider, studySettings, llm);
+        analytics = new AnalyticsService(db.participants, db.trials, db.surveys, db.tasks, db.domains, studySettings);
         simulation = new SimulationService(db.participants, db.tasks, db.domains, db.trials, db.surveys, experiment);
     }
 
@@ -83,8 +86,15 @@ class ExperimentFlowTest {
 
     @Test
     void seededTasksMatchTheExperimentalDesign() {
-        List<DecisionTask> tasks = db.tasks.findAll();
         assertEquals(4L, db.domains.count());
+        assertEquals(32L, db.tasks.count(), "two sets of 16");
+        for (TaskSet set : TaskSet.values()) {
+            checkDesign(db.tasks.findByTaskSetOrderByDisplayOrderAsc(set));
+        }
+    }
+
+    /** Both sets follow the same scripted design, so only the questions differ between them. */
+    private void checkDesign(List<DecisionTask> tasks) {
         assertEquals(16, tasks.size());
         assertEquals(12L, tasks.stream().filter(DecisionTask::isAiCorrect).count(), "agent is correct on 12/16");
 
@@ -245,5 +255,21 @@ class ExperimentFlowTest {
 
         assertEquals(40, simulation.deleteSimulated());
         assertEquals(1, analytics.report(true).completedParticipants());
+    }
+
+    @Test
+    void theHarderQuestionsAreASeparateSetThatNewParticipantsGetOnceChosen() {
+        SessionResponse before = register(null);
+        studySettings.setTaskSet(TaskSet.HARD);
+        SessionResponse after = register(null);
+
+        assertEquals(TaskSet.STANDARD, experiment.findParticipant(before.participantId()).getTaskSet());
+        assertEquals(TaskSet.HARD, experiment.findParticipant(after.participantId()).getTaskSet());
+        List<Long> hardOrder = experiment.findParticipant(after.participantId()).getTaskOrderList();
+        assertEquals(16, hardOrder.size());
+        assertTrue(hardOrder.stream().allMatch(id -> task(id).getCode().startsWith("H-")), "only harder questions");
+        List<Long> earlierOrder = experiment.findParticipant(before.participantId()).getTaskOrderList();
+        assertTrue(earlierOrder.stream().noneMatch(id -> task(id).getCode().startsWith("H-")),
+                "someone who started earlier keeps the standard questions");
     }
 }

@@ -36,15 +36,22 @@ public class AnalyticsService {
     private final PostSurveyRepository surveyRepository;
     private final DecisionTaskRepository taskRepository;
     private final DomainProfileRepository domainRepository;
+    private final StudySettingsService studySettings;
 
     public AnalyticsService(ParticipantRepository participantRepository, TrialRepository trialRepository,
                             PostSurveyRepository surveyRepository, DecisionTaskRepository taskRepository,
-                            DomainProfileRepository domainRepository) {
+                            DomainProfileRepository domainRepository, StudySettingsService studySettings) {
         this.participantRepository = participantRepository;
         this.trialRepository = trialRepository;
         this.surveyRepository = surveyRepository;
         this.taskRepository = taskRepository;
         this.domainRepository = domainRepository;
+        this.studySettings = studySettings;
+    }
+
+    /** The questions of the set chosen on the dashboard. */
+    private List<DecisionTask> activeTasks() {
+        return taskRepository.findByTaskSetOrderByDisplayOrderAsc(studySettings.getTaskSet());
     }
 
     // ------------------------------------------------------------------ report
@@ -61,8 +68,12 @@ public class AnalyticsService {
     @Transactional(readOnly = true)
     public AnalyticsReport report(boolean includeSimulated, String agentMode) {
         AgentMode modeFilter = parseMode(agentMode);
-        List<Participant> allParticipants = participantRepository.findAll();
+        // Results are reported for the active question set only: the two sets differ in difficulty
+        TaskSet taskSet = studySettings.getTaskSet();
+        List<Participant> allParticipants = participantRepository.findAll().stream()
+                .filter(p -> p.getTaskSet() == taskSet).toList();
         Predicate<Participant> included = p -> p.getStatus() == Participant.Status.COMPLETED
+                && p.getTaskSet() == taskSet
                 && (includeSimulated || p.isStudyData())
                 && (modeFilter == null || p.getAgentMode() == modeFilter);
 
@@ -71,7 +82,7 @@ public class AnalyticsService {
         List<PostSurvey> surveys = surveyRepository.findAllWithParticipant().stream()
                 .filter(s -> included.test(s.getParticipant())).toList();
 
-        List<DecisionTask> tasks = taskRepository.findAll();
+        List<DecisionTask> tasks = activeTasks();
         // The agent's actual accuracy is taken from the advice participants really saw; with no data
         // yet it falls back to the scripted design (12/16).
         double agentAccuracy = trials.isEmpty()
@@ -252,7 +263,7 @@ public class AnalyticsService {
     public List<TaskRow> taskRows() {
         Map<String, String> names = domainRepository.findAll().stream()
                 .collect(Collectors.toMap(DomainProfile::getCode, DomainProfile::getName));
-        return taskRepository.findAllByOrderByDisplayOrderAsc().stream()
+        return activeTasks().stream()
                 .map(t -> new TaskRow(t.getId(), t.getCode(), t.getDomainCode(), names.get(t.getDomainCode()),
                         t.getPrompt(), t.getOptions(), t.getCorrectIndex(), t.getAiAnswerIndex(), t.isAiCorrect(),
                         t.getReasoningSteps(), t.getExplanation()))
@@ -261,7 +272,7 @@ public class AnalyticsService {
 
     @Transactional(readOnly = true)
     public List<DomainRow> domainRows() {
-        List<DecisionTask> tasks = taskRepository.findAll();
+        List<DecisionTask> tasks = activeTasks();
         Map<String, Double> actual = actualDomainAccuracy(tasks);
         return domainRepository.findAllByOrderByDisplayOrderAsc().stream()
                 .map(d -> new DomainRow(d.getCode(), d.getName(), d.getHistoricalAccuracy(), d.getSampleSize(),
@@ -275,7 +286,7 @@ public class AnalyticsService {
     @Transactional(readOnly = true)
     public String trialsCsv(boolean includeSimulated) {
         StringBuilder sb = new StringBuilder();
-        sb.append("participant_id,condition,show_capability,show_reasoning,simulated,demo,agent_mode,trial_index,task_code,domain,")
+        sb.append("participant_id,condition,show_capability,show_reasoning,simulated,demo,agent_mode,task_set,trial_index,task_code,domain,")
                 .append("advice_source,llm_advice_id,ai_answer,ai_correct,initial_answer,initial_correct,initial_confidence,initial_agree,")
                 .append("final_answer,final_correct,final_confidence,final_agree,changed_answer,trust_rating,")
                 .append("initial_time_ms,final_time_ms\n");
@@ -283,7 +294,8 @@ public class AnalyticsService {
             Participant p = t.getParticipant();
             if (!includeSimulated && !p.isStudyData()) continue;
             sb.append(join(p.getId(), p.getCondition(), p.getCondition().isShowCapability(),
-                    p.getCondition().isShowReasoning(), p.isSimulated(), p.isDemo(), p.getAgentMode(), t.getTrialIndex(),
+                    p.getCondition().isShowReasoning(), p.isSimulated(), p.isDemo(), p.getAgentMode(), p.getTaskSet(),
+                    t.getTrialIndex(),
                     t.getTask().getCode(), t.getTask().getDomainCode(), t.getAdviceSource(), t.getLlmAdviceId(),
                     t.servedAiAnswer(), b(t.getAiCorrect()), t.getInitialAnswer(), b(t.getInitialCorrect()),
                     t.getInitialConfidence(), b(t.getInitialAgree()), t.getFinalAnswer(), b(t.getFinalCorrect()),
@@ -302,7 +314,7 @@ public class AnalyticsService {
                 .collect(Collectors.groupingBy(t -> t.getParticipant().getId()));
 
         StringBuilder sb = new StringBuilder();
-        sb.append("participant_id,public_id,condition,show_capability,show_reasoning,simulated,demo,agent_mode,evaluation_run_id,status,age_group,gender,")
+        sb.append("participant_id,public_id,condition,show_capability,show_reasoning,simulated,demo,agent_mode,task_set,evaluation_run_id,status,age_group,gender,")
                 .append("education,ai_familiarity,ai_usage_frequency,trust_propensity,trials_completed,")
                 .append("final_accuracy,agreement_rate,over_reliance,under_reliance,mean_trust_rating,")
                 .append("trust_confident,trust_reliable,trust_trustworthy,trust_dependable,trust_wary,trust_scale_mean,")
@@ -319,6 +331,7 @@ public class AnalyticsService {
             List<Object> row = new ArrayList<>(List.of(
                     p.getId(), p.getPublicId(), p.getCondition(), p.getCondition().isShowCapability(),
                     p.getCondition().isShowReasoning(), p.isSimulated(), p.isDemo(), p.getAgentMode()));
+            row.add(p.getTaskSet());
             row.add(p.getEvaluationRunId());
             row.add(p.getStatus());
             row.addAll(Arrays.asList(p.getAgeGroup(), p.getGender(), p.getEducation(), p.getAiFamiliarity(),

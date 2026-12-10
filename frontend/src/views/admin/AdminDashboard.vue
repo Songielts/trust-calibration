@@ -283,7 +283,7 @@
       <!-- ================= Materials ================= -->
       <!-- ================= AI agent ================= -->
       <el-tab-pane label="AI agent" name="agent" lazy>
-        <AgentPanel :tasks="tasks" @changed="loadAll" />
+        <AgentPanel :tasks="tasks" @changed="reloadEverything" />
       </el-tab-pane>
 
       <el-tab-pane label="Study materials" name="materials">
@@ -456,6 +456,10 @@ async function loadAll() {
   const [r, p] = await Promise.all([adminApi.report(includeSimulated.value, agentModeFilter.value), adminApi.participants(includeSimulated.value)])
   report.value = r
   participants.value = p
+}
+
+async function reloadEverything() {
+  await Promise.all([loadAll(), loadMaterials()])
 }
 
 async function loadMaterials() {

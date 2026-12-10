@@ -96,6 +96,12 @@ public class AdminController {
         return llmAgentService.status();
     }
 
+    /** Choose the question set (standard or harder) for new participants and evaluation runs. */
+    @PutMapping("/task-set")
+    public AgentStatus setTaskSet(@RequestBody TaskSetRequest request) {
+        return llmAgentService.selectTaskSet(request.taskSet());
+    }
+
     /** Choose another model from llm.profiles; the circuit breaker starts afresh for it. */
     @PutMapping("/llm/model")
     public AgentStatus setModel(@RequestBody ModelRequest request) {

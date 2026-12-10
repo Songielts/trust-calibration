@@ -52,6 +52,10 @@ public class DecisionTask {
     @Column(name = "display_order")
     private Integer displayOrder;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "task_set", length = 20)
+    private TaskSet taskSet = TaskSet.STANDARD;
+
     public DecisionTask() {
     }
 
@@ -68,6 +72,10 @@ public class DecisionTask {
         this.explanation = explanation;
         this.displayOrder = displayOrder;
     }
+
+    /** Rows created before task sets existed have no value: they are the standard set. */
+    public TaskSet getTaskSet() { return taskSet == null ? TaskSet.STANDARD : taskSet; }
+    public void setTaskSet(TaskSet taskSet) { this.taskSet = taskSet; }
 
     public boolean isAiCorrect() {
         return correctIndex != null && correctIndex.equals(aiAnswerIndex);

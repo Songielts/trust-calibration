@@ -5,7 +5,7 @@
 --
 --  Running this script is optional: Spring Boot (ddl-auto=update) creates
 --  the same tables automatically, and DataSeeder inserts the 4 topics and
---  16 decision tasks on first start-up when the tables are empty.
+--  the two sets of 16 decision tasks on first start-up.
 -- =====================================================================
 
 CREATE DATABASE IF NOT EXISTS trust_calibration
@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS decision_task (
   reasoning_json  TEXT        NOT NULL COMMENT 'JSON array of reasoning steps',
   explanation     TEXT,
   display_order   INT,
+  task_set        VARCHAR(20) DEFAULT 'STANDARD' COMMENT 'STANDARD | HARD (second set of 16, codes H-...)',
   PRIMARY KEY (id),
   UNIQUE KEY uk_task_code (code)
 ) ENGINE = InnoDB;
@@ -62,6 +63,7 @@ CREATE TABLE IF NOT EXISTS participant (
   demo                 BIT(1)       NOT NULL DEFAULT b'0' COMMENT 'session started from a demo link',
   agent_mode           VARCHAR(20)  DEFAULT 'SCRIPTED' COMMENT 'SCRIPTED | LLM_FROZEN | LLM_LIVE',
   evaluation_run_id    BIGINT       COMMENT 'LLM modes: run that supplied capability signal and frozen answers',
+  task_set             VARCHAR(20)  DEFAULT 'STANDARD' COMMENT 'question set answered, fixed at registration',
   created_at           DATETIME(6)  NOT NULL,
   completed_at         DATETIME(6),
   PRIMARY KEY (id),
@@ -131,6 +133,7 @@ CREATE TABLE IF NOT EXISTS study_setting (
 CREATE TABLE IF NOT EXISTS evaluation_run (
   id              BIGINT       NOT NULL AUTO_INCREMENT,
   model           VARCHAR(100) NOT NULL,
+  task_set        VARCHAR(20)  DEFAULT 'STANDARD' COMMENT 'question set the accuracy was measured on',
   prompt_version  VARCHAR(20)  NOT NULL,
   temperature     DOUBLE       NOT NULL,
   repetitions     INT          NOT NULL,
@@ -152,7 +155,9 @@ CREATE TABLE IF NOT EXISTS llm_advice (
   task_id                  BIGINT       NOT NULL,
   run_id                   BIGINT,
   purpose                  VARCHAR(20)  NOT NULL COMMENT 'EVALUATION | LIVE | TEST',
-  model                    VARCHAR(100) NOT NULL,
+  model                    VARCHAR(100) NOT NULL COMMENT 'the model that was requested',
+  returned_model           VARCHAR(100) COMMENT 'the model the provider says answered',
+  system_fingerprint       VARCHAR(100) COMMENT 'provider backend version, if sent',
   prompt_version           VARCHAR(20)  NOT NULL,
   valid                    BIT(1)       NOT NULL,
   validation_error         VARCHAR(500),
@@ -166,6 +171,17 @@ CREATE TABLE IF NOT EXISTS llm_advice (
   created_at               DATETIME(6)  NOT NULL,
   PRIMARY KEY (id),
   CONSTRAINT fk_llm_advice_task FOREIGN KEY (task_id) REFERENCES decision_task (id)
+) ENGINE = InnoDB;
+
+-- Researcher accounts for the dashboard (created from ADMIN_PASSWORD / VIEWER_PASSWORD at start-up)
+CREATE TABLE IF NOT EXISTS admin_user (
+  id            BIGINT       NOT NULL AUTO_INCREMENT,
+  username      VARCHAR(50)  NOT NULL,
+  password_hash VARCHAR(100) NOT NULL COMMENT 'BCrypt hash, never the password itself',
+  user_role     VARCHAR(20)  NOT NULL COMMENT 'ADMIN | VIEWER',
+  created_at    DATETIME(6)  NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_admin_user_username (username)
 ) ENGINE = InnoDB;
 
 -- ---------------------------------------------------------------------

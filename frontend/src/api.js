@@ -54,6 +54,7 @@ export const adminApi = {
   llmHealth: () => http.get('/admin/llm/health', { silent: true }),
   setAgentMode: (mode) => http.put('/admin/llm/mode', { mode }),
   setModel: (profileId) => http.put('/admin/llm/model', { profileId }),
+  setTaskSet: (taskSet) => http.put('/admin/task-set', { taskSet }),
   testCall: (taskId) => http.post('/admin/llm/test', null, { params: { taskId }, timeout: 90000 }),
   startRun: (repetitions) => http.post('/admin/llm/runs', null, { params: { repetitions } }),
   runs: () => http.get('/admin/llm/runs'),

@@ -22,6 +22,18 @@
         </span>
       </p>
 
+      <!-- Which 16 questions new participants and new evaluation runs get -->
+      <div v-if="status?.taskSets?.length > 1" class="model-picker">
+        <span class="small">Questions</span>
+        <el-select v-model="selectedTaskSet" style="width: 380px">
+          <el-option v-for="s in status.taskSets" :key="s.id" :value="s.id" :label="`${s.label} · ${s.taskCount}`" />
+        </el-select>
+        <el-button :disabled="selectedTaskSet === status.taskSet" :loading="savingTaskSet" @click="applyTaskSet">
+          Use these questions
+        </el-button>
+        <span class="small muted">Only with the scripted agent; afterwards run and freeze a new evaluation for the LLM modes.</span>
+      </div>
+
       <!-- Which model answers: switching takes effect at once, without restarting the backend -->
       <div v-if="status?.models?.length > 1" class="model-picker">
         <span class="small">Model</span>
@@ -128,7 +140,10 @@
         <el-table-column prop="id" label="#" width="50" />
         <el-table-column label="Started" min-width="130"><template #default="{ row }">{{ date(row.startedAt) }}</template></el-table-column>
         <el-table-column label="Model / prompt" min-width="150">
-          <template #default="{ row }">{{ row.model }} · {{ row.promptVersion }} · t={{ row.temperature }}</template>
+          <template #default="{ row }">
+            {{ row.model }} · {{ row.promptVersion }} · t={{ row.temperature }}
+            <el-tag v-if="row.taskSet === 'HARD'" size="small" type="warning" effect="plain">harder questions</el-tag>
+          </template>
         </el-table-column>
         <el-table-column label="Status" min-width="150">
           <template #default="{ row }">
@@ -254,6 +269,8 @@ const modes = [
 const topicShort = { SHOP: 'Shop', SCIENCE: 'Sci', HEALTH: 'Health', LOGIC: 'Logic' }
 
 const status = ref(null)
+const selectedTaskSet = ref(null)
+const savingTaskSet = ref(false)
 const selectedModel = ref(null)
 const savingModel = ref(false)
 const chosenModel = computed(() => status.value?.models?.find((m) => m.id === selectedModel.value))
@@ -305,6 +322,7 @@ async function loadStatus() {
   status.value = await adminApi.llmStatus()
   selectedMode.value = status.value.agentMode
   selectedModel.value = status.value.modelProfileId
+  selectedTaskSet.value = status.value.taskSet
 }
 
 async function loadRuns() {
@@ -326,6 +344,20 @@ async function poll() {
 async function loadFrozen() {
   frozen.value = await adminApi.frozen()
   activeDetail.value = status.value?.activeRunId ? await adminApi.run(status.value.activeRunId) : null
+}
+
+async function applyTaskSet() {
+  savingTaskSet.value = true
+  try {
+    status.value = await adminApi.setTaskSet(selectedTaskSet.value)
+    ElMessage.success('New participants and new evaluation runs now use these questions')
+    await Promise.all([loadRuns(), loadFrozen()])
+    emit('changed')   // the dashboard reloads the question list and the results for this set
+  } catch {
+    selectedTaskSet.value = status.value.taskSet
+  } finally {
+    savingTaskSet.value = false
+  }
 }
 
 async function applyModel() {

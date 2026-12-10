@@ -69,6 +69,11 @@ public class Participant {
     @Column(name = "agent_mode", length = 20)
     private AgentMode agentMode = AgentMode.SCRIPTED;
 
+    /** The question set this participant answered (fixed at registration). */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "task_set", length = 20)
+    private TaskSet taskSet = TaskSet.STANDARD;
+
     /** For LLM modes: the evaluation run that supplied the capability signal and frozen answers. */
     @Column(name = "evaluation_run_id")
     private Long evaluationRunId;
@@ -116,6 +121,8 @@ public class Participant {
     public void setSimulated(boolean simulated) { this.simulated = simulated; }
     public AgentMode getAgentMode() { return agentMode == null ? AgentMode.SCRIPTED : agentMode; }
     public void setAgentMode(AgentMode agentMode) { this.agentMode = agentMode; }
+    public TaskSet getTaskSet() { return taskSet == null ? TaskSet.STANDARD : taskSet; }
+    public void setTaskSet(TaskSet taskSet) { this.taskSet = taskSet; }
     public Long getEvaluationRunId() { return evaluationRunId; }
     public void setEvaluationRunId(Long evaluationRunId) { this.evaluationRunId = evaluationRunId; }
     public boolean isDemo() { return demo; }

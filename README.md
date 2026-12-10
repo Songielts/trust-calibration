@@ -32,7 +32,7 @@ More detail on the design, measures and API: [`docs/study-design.md`](docs/study
 | Frontend | Vue 3, Vite, Vue Router, Element Plus | Participant pages and researcher dashboard |
 | AI model in the system | DeepSeek `deepseek-chat` through its OpenAI-compatible API (configurable) | Generates the agent's answer and reasoning in the LLM modes |
 | AI tool for development | Claude (Anthropic), claude.ai | See *AI assistance* |
-| Tests and deployment | JUnit 5, Docker Compose, nginx, GitHub Actions, Azure VM | 38 tests, run on every push; automatic deployment to the cloud server |
+| Tests and deployment | JUnit 5, Docker Compose, nginx, GitHub Actions, Azure VM | 40 tests, run on every push; automatic deployment to the cloud server |
 
 **Not yet decided**
 - Which agent mode the main study will use. The scripted agent is the current choice, because the LLM answered all 16 questions correctly (see below).
@@ -59,6 +59,8 @@ Then, on the dashboard's **AI agent** tab: send a test call → run an evaluatio
 
 **Choosing the model.** The AI agent tab has a model list (from `llm.profiles` in `application.yml`): the model set in `.env` (DeepSeek by default) and two local models. Switching takes effect at once, without a restart, and is saved. It is refused while an evaluation is running and while participants get live answers, so the advice always comes from the model whose accuracy they are shown.
 
+**Harder questions.** The original 16 questions turned out to be too easy for language models (DeepSeek 95%, Qwen 2.5 7B 88%), so with a real LLM the capability signal hardly differed between topics. A second set of 16 (same four topics, codes `H-…`) changes one detail of well-known puzzles so that the famous answer is now wrong (Monty Hall with a host who does not know, the bat-and-ball puzzle where the bat costs £1.00, ice melting in salt water), or needs letter counting or several steps. It is chosen on the AI agent tab (scripted agent only, since the LLM modes rely on a run measured on one set). Participants keep the set they started with, results are reported for the active set, and both CSV exports have a `task_set` column. Which questions models actually miss is measured with an evaluation run, not assumed.
+
 **Local model (optional, data stays on your machine).** Install [Ollama](https://ollama.com), run `ollama pull qwen2.5:7b` (or `qwen2.5:3b`), start the system with Docker Desktop and choose the model on the AI agent tab. Local models are not reachable from the cloud server.
 Results of comparing local and API models: [`docs/evaluation/model-comparison.md`](docs/evaluation/model-comparison.md).
 
@@ -66,7 +68,7 @@ Results of comparing local and API models: [`docs/evaluation/model-comparison.md
 
 **Inspect the data:** the dashboard's **Export CSV** menu gives one row per decision, per participant or per model call.
 
-**Tests:** `cd backend` → `mvn test` (38 tests; no MySQL or API key needed). GitHub Actions also runs them on every push, builds the frontend and builds both Docker images ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
+**Tests:** `cd backend` → `mvn test` (40 tests; no MySQL or API key needed). GitHub Actions also runs them on every push, builds the frontend and builds both Docker images ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
 
 **Cloud deployment.** The system runs on an Azure virtual machine (Ubuntu 24.04, 2 vCPU, 4 GiB) with Docker Compose and [`docker-compose.prod.yml`](docker-compose.prod.yml), which publishes only the website on port 80 (MySQL and the backend are reachable only inside the Docker network) and refuses to start without `DB_PASSWORD`, `ADMIN_PASSWORD` and `JWT_SECRET` in the server's own `.env`. After every push to `main` that passes CI, a deploy job connects over SSH and runs [`scripts/deploy.sh`](scripts/deploy.sh) (pull, rebuild, restart), then checks that the site answers. Its SSH key can run only that script. Not yet done: HTTPS (needs a domain name).
 
@@ -111,7 +113,8 @@ v1–v3 were built before the repository was created on 8 Nov, so the first comm
 | 9 Dec | Researcher sign-in with Spring Security: accounts with BCrypt-hashed passwords, signed JWT (2 h), roles ADMIN and VIEWER; replaces the shared `X-Admin-Token` | One shared token had no expiry, no accounts and no way to give read-only access | 5 new tests through the real filter chain (no token → 401, viewer change → 403, edited token → 401); 32 tests | [a501dd1](https://github.com/Songielts/trust-calibration/commit/a501dd1) |
 | 10 Dec | nginx sends `Cache-Control: no-cache` for `index.html` and a one-year cache for the hashed files in `/assets/` | After the sign-in deployment the browser still showed the old sign-in page from its cache, which the new backend rejected | Page updates without a hard refresh after the next deployment | [fc669a9](https://github.com/Songielts/trust-calibration/commit/fc669a9) |
 | 10 Dec | Resilience4j: retry and circuit breaker around every model call; sign-in limited to 5 attempts per minute per address; circuit state on the AI agent tab | A slow or failing model made each participant wait for a timeout before the fallback; the sign-in could be tried without limit | 5 new tests (retry recovers, timeout not retried, open circuit refuses without calling the model, 6th sign-in → 429); 37 tests | [f6bec0b](https://github.com/Songielts/trust-calibration/commit/f6bec0b) |
-| 10 Dec | Model chosen on the dashboard from a list (`llm.profiles`: the `.env` model plus local Qwen 2.5 7B/3B); takes effect without a restart, saved across restarts; circuit breaker reset on a switch | Comparing models meant editing `.env` and restarting the backend | New test: switch, saved choice, per-model timeout, refused in live mode; 38 tests | (this commit) |
+| 10 Dec | Model chosen on the dashboard from a list (`llm.profiles`: the `.env` model plus local Qwen 2.5 7B/3B); takes effect without a restart, saved across restarts; circuit breaker reset on a switch | Comparing models meant editing `.env` and restarting the backend | New test: switch, saved choice, per-model timeout, refused in live mode; 38 tests | [2bbd365](https://github.com/Songielts/trust-calibration/commit/2bbd365) |
+| 10 Dec | Second question set (16 harder questions, same topics and scripted design), chosen on the dashboard; participants and evaluation runs record their set; results and CSVs per set | The original questions were too easy for real models, so a measured capability signal could not differ between topics | Both sets checked against the design (12/16, 4/3/2/3 per topic); new participants get only the chosen set; set changes refused in LLM modes; 40 tests | (this commit) |
 
 Full history: [commits on `main`](https://github.com/Songielts/trust-calibration/commits/main).
 

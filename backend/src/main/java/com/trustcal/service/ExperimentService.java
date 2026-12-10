@@ -60,7 +60,7 @@ public class ExperimentService {
     // ------------------------------------------------------------------ registration
 
     public StudyInfo studyInfo() {
-        int tasks = (int) taskRepository.count();
+        int tasks = activeTasks().size();
         return new StudyInfo(tasks, (int) domainRepository.count(), Math.max(10, Math.round(tasks * 0.9f) + 5),
                 demoModeEnabled);
     }
@@ -88,6 +88,7 @@ public class ExperimentService {
         p.setAiFamiliarity(req.aiFamiliarity());
         p.setAiUsageFrequency(req.aiUsageFrequency());
         p.setTrustPropensity(req.trustPropensity());
+        p.setTaskSet(activeTaskSet());
         p.setTaskOrderList(randomTaskOrder());
         // The agent mode is fixed per participant at registration, so a mode change on the dashboard
         // never switches the advice source in the middle of someone's session.
@@ -134,9 +135,18 @@ public class ExperimentService {
         return candidates.get(random.nextInt(candidates.size()));
     }
 
-    /** Every participant sees all tasks in an independently shuffled order. */
+    /** The question set chosen on the dashboard; a participant keeps the set they started with. */
+    public TaskSet activeTaskSet() {
+        return studySettings.getTaskSet();
+    }
+
+    private List<DecisionTask> activeTasks() {
+        return taskRepository.findByTaskSetOrderByDisplayOrderAsc(activeTaskSet());
+    }
+
+    /** Every participant sees all tasks of the active set in an independently shuffled order. */
     public List<Long> randomTaskOrder() {
-        List<Long> ids = taskRepository.findAll().stream().map(DecisionTask::getId).collect(Collectors.toList());
+        List<Long> ids = activeTasks().stream().map(DecisionTask::getId).collect(Collectors.toList());
         Collections.shuffle(ids, random);
         return ids;
     }

@@ -77,6 +77,11 @@ class InMemoryRepositories {
                 return rows.stream()
                         .sorted(Comparator.comparing(o -> (Integer) property(o, "getDisplayOrder")))
                         .collect(Collectors.toList());
+            case "findByTaskSetOrderByDisplayOrderAsc":
+                return rows.stream().map(o -> (DecisionTask) o)
+                        .filter(t -> t.getTaskSet() == args[0])
+                        .sorted(Comparator.comparing(DecisionTask::getDisplayOrder))
+                        .collect(Collectors.toList());
             case "findByPublicId":
                 return rows.stream().filter(o -> args[0].equals(((Participant) o).getPublicId())).findFirst();
             case "countByConditionAndSimulatedAndDemo":

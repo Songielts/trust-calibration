@@ -63,6 +63,7 @@ public class SimulationService {
             p.setAiFamiliarity(1 + rnd.nextInt(7));
             p.setAiUsageFrequency(usage[rnd.nextInt(usage.length)]);
             p.setTrustPropensity(2 + rnd.nextInt(5));
+            p.setTaskSet(experimentService.activeTaskSet());
             p.setTaskOrderList(experimentService.randomTaskOrder());
             p.setStatus(Participant.Status.COMPLETED);
             p.setCreatedAt(LocalDateTime.now().minusMinutes(20));
