@@ -3,6 +3,7 @@ package com.trustcal.security;
 import com.trustcal.config.ApiException;
 import com.trustcal.entity.AdminUser;
 import com.trustcal.repository.AdminUserRepository;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.http.HttpStatus;
@@ -30,18 +31,22 @@ public class AuthController {
     private final AdminUserRepository users;
     private final PasswordEncoder passwordEncoder;
     private final TokenService tokens;
+    private final LoginRateLimiter rateLimiter;
     /** Compared against when the username does not exist, so both failures take the same time. */
     private final String dummyHash;
 
-    public AuthController(AdminUserRepository users, PasswordEncoder passwordEncoder, TokenService tokens) {
+    public AuthController(AdminUserRepository users, PasswordEncoder passwordEncoder, TokenService tokens,
+                          LoginRateLimiter rateLimiter) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.tokens = tokens;
+        this.rateLimiter = rateLimiter;
         this.dummyHash = passwordEncoder.encode("not-a-real-password");
     }
 
     @PostMapping("/login")
-    public LoginResponse login(@Valid @RequestBody LoginRequest request) {
+    public LoginResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
+        rateLimiter.check(http);   // 429 after 5 attempts per minute from one address
         Optional<AdminUser> user = users.findByUsername(request.username().trim());
         String hash = user.map(AdminUser::getPasswordHash).orElse(dummyHash);
         boolean passwordOk = passwordEncoder.matches(request.password(), hash);

@@ -28,4 +28,11 @@ class OpenAiCompatibleChatClientTest {
         String other = OpenAiCompatibleChatClient.describeFailure(refused, URL, 45);
         assertTrue(other.contains("Connection refused"), other);
     }
+
+    @Test
+    void onlyFailuresThatMayBeTemporaryAreRetried() {
+        assertTrue(OpenAiCompatibleChatClient.isRetryable(new HttpConnectTimeoutException("connect timed out")));
+        assertTrue(OpenAiCompatibleChatClient.isRetryable(new ConnectException("Connection refused")));
+        assertFalse(OpenAiCompatibleChatClient.isRetryable(new HttpTimeoutException("request timed out")));
+    }
 }

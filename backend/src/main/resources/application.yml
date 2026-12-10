@@ -44,6 +44,34 @@ security:
     secret: ${JWT_SECRET:}
     ttl-minutes: ${JWT_TTL_MINUTES:120}
 
+# Fault tolerance (Resilience4j). Instance "llm" wraps every model call (ResilientChatClient);
+# config "login" limits sign-in attempts per client address (LoginRateLimiter).
+resilience4j:
+  circuitbreaker:
+    instances:
+      llm:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10                 # judge the last 10 calls
+        minimum-number-of-calls: 5              # ... once there are at least 5
+        failure-rate-threshold: 50              # open when half or more of them failed
+        wait-duration-in-open-state: 30s        # refuse calls for 30 s, then let a few through
+        permitted-number-of-calls-in-half-open-state: 2
+        automatic-transition-from-open-to-half-open-enabled: true
+        record-exceptions:
+          - com.trustcal.llm.LlmException
+  retry:
+    instances:
+      llm:
+        max-attempts: 2                         # the first try plus one retry
+        wait-duration: 1s
+        retry-exception-predicate: com.trustcal.llm.RetryableFailure
+  ratelimiter:
+    configs:
+      login:
+        limit-for-period: 5
+        limit-refresh-period: 1m
+        timeout-duration: 0                     # refuse at once instead of waiting
+
 # ---------------------------------------------------------------------------
 # LLM agent (optional). Any OpenAI-compatible /chat/completions API works.
 # The key must never be committed. Provide it EITHER as an environment variable

@@ -51,6 +51,7 @@ export const adminApi = {
   deleteDemo: () => http.delete('/admin/demo'),
   // ---- LLM agent
   llmStatus: () => http.get('/admin/llm/status'),
+  llmHealth: () => http.get('/admin/llm/health', { silent: true }),
   setAgentMode: (mode) => http.put('/admin/llm/mode', { mode }),
   testCall: (taskId) => http.post('/admin/llm/test', null, { params: { taskId }, timeout: 90000 }),
   startRun: (repetitions) => http.post('/admin/llm/runs', null, { params: { repetitions } }),

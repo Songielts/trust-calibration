@@ -11,6 +11,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -36,8 +37,15 @@ class SecurityTest {
     @Autowired
     ObjectMapper json;
 
+    /** Sign-in is limited per address, so each test signs in from its own (made-up) address. */
+    private static final AtomicInteger nextAddress = new AtomicInteger(1);
+
+    private static String freshAddress() {
+        return "10.0.0." + nextAddress.getAndIncrement();
+    }
+
     private String signIn(String username, String password) throws Exception {
-        String body = mvc.perform(post("/api/auth/login").contentType(APPLICATION_JSON)
+        String body = mvc.perform(post("/api/auth/login").header("X-Real-IP", freshAddress()).contentType(APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of("username", username, "password", password))))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
@@ -59,7 +67,7 @@ class SecurityTest {
         for (Map<String, String> attempt : new Map[]{
                 Map.of("username", "admin", "password", "wrong"),
                 Map.of("username", "nobody", "password", "admin-test-password")}) {
-            mvc.perform(post("/api/auth/login").contentType(APPLICATION_JSON)
+            mvc.perform(post("/api/auth/login").header("X-Real-IP", freshAddress()).contentType(APPLICATION_JSON)
                             .content(json.writeValueAsString(attempt)))
                     .andExpect(status().isUnauthorized())
                     .andExpect(jsonPath("$.error").value("Incorrect username or password"));
@@ -92,5 +100,22 @@ class SecurityTest {
 
         mvc.perform(delete("/api/admin/simulated").header("Authorization", bearer(forged)))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void theSixthSignInAttemptWithinAMinuteIsRefused() throws Exception {
+        String address = "203.0.113.7";
+        String wrong = json.writeValueAsString(Map.of("username", "admin", "password", "guess"));
+        for (int i = 0; i < 5; i++) {
+            mvc.perform(post("/api/auth/login").header("X-Real-IP", address).contentType(APPLICATION_JSON).content(wrong))
+                    .andExpect(status().isUnauthorized());
+        }
+        // Even the right password is refused now: the limit counts attempts, not failures
+        String right = json.writeValueAsString(Map.of("username", "admin", "password", "admin-test-password"));
+        mvc.perform(post("/api/auth/login").header("X-Real-IP", address).contentType(APPLICATION_JSON).content(right))
+                .andExpect(status().isTooManyRequests());
+        // Another address is not affected
+        mvc.perform(post("/api/auth/login").header("X-Real-IP", "203.0.113.8").contentType(APPLICATION_JSON).content(right))
+                .andExpect(status().isOk());
     }
 }

@@ -27,12 +27,12 @@ More detail on the design, measures and API: [`docs/study-design.md`](docs/study
 
 | Layer | Technology | Role |
 |---|---|---|
-| Backend | Java 17, Spring Boot 3.3, Spring Data JPA, Spring Security (JWT, BCrypt) | REST API, experiment rules, analytics, researcher sign-in with roles |
+| Backend | Java 17, Spring Boot 3.3, Spring Data JPA, Spring Security (JWT, BCrypt), Resilience4j | REST API, experiment rules, analytics, researcher sign-in with roles, fault-tolerant model calls |
 | Database | MySQL 8 (H2 in-memory profile for quick demos) | Participants, trials, questionnaires, logged model calls |
 | Frontend | Vue 3, Vite, Vue Router, Element Plus | Participant pages and researcher dashboard |
 | AI model in the system | DeepSeek `deepseek-chat` through its OpenAI-compatible API (configurable) | Generates the agent's answer and reasoning in the LLM modes |
 | AI tool for development | Claude (Anthropic), claude.ai | See *AI assistance* |
-| Tests and deployment | JUnit 5, Docker Compose, nginx, GitHub Actions, Azure VM | 32 tests, run on every push; automatic deployment to the cloud server |
+| Tests and deployment | JUnit 5, Docker Compose, nginx, GitHub Actions, Azure VM | 37 tests, run on every push; automatic deployment to the cloud server |
 
 **Not yet decided**
 - Which agent mode the main study will use. The scripted agent is the current choice, because the LLM answered all 16 questions correctly (see below).
@@ -70,11 +70,13 @@ Results of comparing local and API models: [`docs/evaluation/model-comparison.md
 
 **Inspect the data:** the dashboard's **Export CSV** menu gives one row per decision, per participant or per model call.
 
-**Tests:** `cd backend` → `mvn test` (32 tests; no MySQL or API key needed). GitHub Actions also runs them on every push, builds the frontend and builds both Docker images ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
+**Tests:** `cd backend` → `mvn test` (37 tests; no MySQL or API key needed). GitHub Actions also runs them on every push, builds the frontend and builds both Docker images ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
 
 **Cloud deployment.** The system runs on an Azure virtual machine (Ubuntu 24.04, 2 vCPU, 4 GiB) with Docker Compose and [`docker-compose.prod.yml`](docker-compose.prod.yml), which publishes only the website on port 80 (MySQL and the backend are reachable only inside the Docker network) and refuses to start without `DB_PASSWORD`, `ADMIN_PASSWORD` and `JWT_SECRET` in the server's own `.env`. After every push to `main` that passes CI, a deploy job connects over SSH and runs [`scripts/deploy.sh`](scripts/deploy.sh) (pull, rebuild, restart), then checks that the site answers. Its SSH key can run only that script. Not yet done: HTTPS (needs a domain name).
 
-**Researcher sign-in.** The dashboard uses Spring Security with signed tokens (JWT, HS256, valid for 2 hours). `POST /api/auth/login` checks the username and the BCrypt-hashed password and returns a token; the browser sends it as `Authorization: Bearer …`. Two roles: **ADMIN** (everything) and **VIEWER** (view and export only; created when `VIEWER_PASSWORD` is set). Participants stay anonymous and need no account.
+**Researcher sign-in.** The dashboard uses Spring Security with signed tokens (JWT, HS256, valid for 2 hours). `POST /api/auth/login` checks the username and the BCrypt-hashed password and returns a token; the browser sends it as `Authorization: Bearer …`. Two roles: **ADMIN** (everything) and **VIEWER** (view and export only; created when `VIEWER_PASSWORD` is set). Participants stay anonymous and need no account. Sign-in is limited to 5 attempts per minute per address (Resilience4j rate limiter), so passwords cannot be guessed by brute force.
+
+**Fault-tolerant model calls.** Every model call goes through Resilience4j ([`ResilientChatClient`](backend/src/main/java/com/trustcal/llm/ResilientChatClient.java)): a failure that may be temporary (server unreachable, HTTP 429 or 5xx) is retried once; when half or more of the last 10 calls failed, a circuit breaker pauses model calls for 30 s, so participants get the frozen or scripted answer at once instead of waiting for timeouts. The AI agent tab shows the circuit state.
 
 ## LLM evaluation (summary)
 
@@ -111,7 +113,8 @@ v1–v3 were built before the repository was created on 8 Nov, so the first comm
 | 8 Dec | Researcher dashboard: `translate="no"` on the page and a `row-key` on every table | With the browser's auto-translate on, the dashboard showed the wrong model and date although the database was right: translation replaces text nodes, so Vue could no longer update them | Frontend builds; checked in the browser with translation on | [ed89c1a](https://github.com/Songielts/trust-calibration/commit/ed89c1a) |
 | 8 Dec | Deployed to an Azure VM with a production compose override; continuous deployment from GitHub Actions | Make the system reachable for demonstration, and update it without logging in by hand | Site and dashboard open from the public IP; only port 80 is published; the deploy key runs only `scripts/deploy.sh` | [acc2be6](https://github.com/Songielts/trust-calibration/commit/acc2be6) |
 | 9 Dec | Researcher sign-in with Spring Security: accounts with BCrypt-hashed passwords, signed JWT (2 h), roles ADMIN and VIEWER; replaces the shared `X-Admin-Token` | One shared token had no expiry, no accounts and no way to give read-only access | 5 new tests through the real filter chain (no token → 401, viewer change → 403, edited token → 401); 32 tests | [a501dd1](https://github.com/Songielts/trust-calibration/commit/a501dd1) |
-| 10 Dec | nginx sends `Cache-Control: no-cache` for `index.html` and a one-year cache for the hashed files in `/assets/` | After the sign-in deployment the browser still showed the old sign-in page from its cache, which the new backend rejected | Page updates without a hard refresh after the next deployment | (this commit) |
+| 10 Dec | nginx sends `Cache-Control: no-cache` for `index.html` and a one-year cache for the hashed files in `/assets/` | After the sign-in deployment the browser still showed the old sign-in page from its cache, which the new backend rejected | Page updates without a hard refresh after the next deployment | [fc669a9](https://github.com/Songielts/trust-calibration/commit/fc669a9) |
+| 10 Dec | Resilience4j: retry and circuit breaker around every model call; sign-in limited to 5 attempts per minute per address; circuit state on the AI agent tab | A slow or failing model made each participant wait for a timeout before the fallback; the sign-in could be tried without limit | 5 new tests (retry recovers, timeout not retried, open circuit refuses without calling the model, 6th sign-in → 429); 37 tests | (this commit) |
 
 Full history: [commits on `main`](https://github.com/Songielts/trust-calibration/commits/main).
 

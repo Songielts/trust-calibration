@@ -2,6 +2,7 @@ package com.trustcal.controller;
 
 import com.trustcal.config.ApiException;
 import com.trustcal.dto.AdminDtos.*;
+import com.trustcal.llm.ResilientChatClient;
 import com.trustcal.service.AnalyticsService;
 import com.trustcal.service.LlmAgentService;
 import com.trustcal.service.SimulationService;
@@ -27,12 +28,14 @@ public class AdminController {
     private final AnalyticsService analyticsService;
     private final SimulationService simulationService;
     private final LlmAgentService llmAgentService;
+    private final ResilientChatClient modelClient;
 
     public AdminController(AnalyticsService analyticsService, SimulationService simulationService,
-                           LlmAgentService llmAgentService) {
+                           LlmAgentService llmAgentService, ResilientChatClient modelClient) {
         this.analyticsService = analyticsService;
         this.simulationService = simulationService;
         this.llmAgentService = llmAgentService;
+        this.modelClient = modelClient;
     }
 
     @GetMapping("/report")
@@ -81,6 +84,12 @@ public class AdminController {
     }
 
     // ------------------------------------------------------------------ LLM agent
+
+    /** Circuit breaker state and retry counts of the model connection. */
+    @GetMapping("/llm/health")
+    public ResilientChatClient.Health llmHealth() {
+        return modelClient.health();
+    }
 
     @GetMapping("/llm/status")
     public AgentStatus llmStatus() {

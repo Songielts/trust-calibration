@@ -7,10 +7,16 @@
         <el-tag v-if="status" :type="status.apiKeyConfigured ? 'success' : 'info'" effect="plain">
           {{ status.apiKeyConfigured ? 'API key configured' : 'No API key — scripted agent only' }}
         </el-tag>
+        <el-tag v-if="health && status?.apiKeyConfigured" :type="connection.type" effect="plain">{{ connection.label }}</el-tag>
       </div>
       <p v-if="status" class="small muted">
         Model <strong>{{ status.model }}</strong> at <code>{{ status.baseUrl }}</code> · temperature {{ status.temperature }}
         · prompt {{ status.promptVersion }}
+        <span v-if="health && status.apiKeyConfigured">
+          · last {{ health.recentCalls }} calls: {{ health.recentFailures }} failed
+          · retried and recovered {{ health.succeededAfterRetry }}
+          · refused while paused {{ health.refusedWhileOpen }}
+        </span>
         <span v-if="!status.apiKeyConfigured">
           · To enable the LLM, set <code>LLM_API_KEY</code> or create <code>backend/local-secrets.yml</code>, then restart the backend.
         </span>
@@ -231,6 +237,15 @@ const modes = [
 const topicShort = { SHOP: 'Shop', SCIENCE: 'Sci', HEALTH: 'Health', LOGIC: 'Logic' }
 
 const status = ref(null)
+// Circuit breaker around model calls (Resilience4j): CLOSED = normal, OPEN = calls paused, HALF_OPEN = testing again
+const health = ref(null)
+const connection = computed(() => {
+  switch (health.value?.state) {
+    case 'OPEN': return { type: 'danger', label: 'Model calls paused (circuit breaker open)' }
+    case 'HALF_OPEN': return { type: 'warning', label: 'Testing the model connection again' }
+    default: return { type: 'success', label: 'Model connection OK' }
+  }
+})
 const selectedMode = ref('SCRIPTED')
 const savingMode = ref(false)
 const testTaskId = ref(null)
@@ -265,6 +280,7 @@ function modeAvailable(mode) {
 }
 
 async function loadStatus() {
+  adminApi.llmHealth().then((h) => (health.value = h)).catch(() => {})
   status.value = await adminApi.llmStatus()
   selectedMode.value = status.value.agentMode
 }

@@ -70,14 +70,16 @@ public class OpenAiCompatibleChatClient implements ChatClient {
         try {
             response = http.send(request, HttpResponse.BodyHandlers.ofString());
         } catch (IOException e) {
-            throw new LlmException(describeFailure(e, url, settings.getTimeoutSeconds()), e);
+            throw new LlmException(describeFailure(e, url, settings.getTimeoutSeconds()), e, isRetryable(e));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new LlmException("Interrupted", e);
         }
 
         if (response.statusCode() != 200) {
-            throw new LlmException("HTTP " + response.statusCode() + ": " + shorten(response.body()));
+            int code = response.statusCode();
+            // 429 (rate limited) and 5xx (server trouble) may pass on a second try; 400/401/404 will not
+            throw new LlmException("HTTP " + code + ": " + shorten(response.body()), null, code == 429 || code >= 500);
         }
         try {
             JsonNode root = mapper.readTree(response.body());
@@ -108,6 +110,11 @@ public class OpenAiCompatibleChatClient implements ChatClient {
         }
         String why = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
         return "Could not reach " + url + " (" + why + "). Check llm.base-url and your connection.";
+    }
+
+    /** Could not connect at all: worth one more try. The model being too slow: not retried. */
+    static boolean isRetryable(IOException e) {
+        return e instanceof HttpConnectTimeoutException || !(e instanceof HttpTimeoutException);
     }
 
     private static String shorten(String s) {
